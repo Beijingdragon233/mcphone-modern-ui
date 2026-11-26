@@ -5,10 +5,10 @@ import com.mcphone.modernui.client.demo.ModernUiShowcasePage;
 import com.mcphone.modernui.client.host.HudModeProbe;
 import com.mcphone.modernui.client.host.QuickControlCenter;
 import com.mcphone.modernui.client.render.NativeBackdropBlur;
+import com.mcphone.modernui.platform.ModernUiPlatform;
 import com.november.mcphone.api.client.ui.IPhonePage;
 import com.november.mcphone.core.client.DeviceMetrics;
 import com.november.mcphone.core.client.PhoneScreen;
-import com.november.mcphone.platform.client.PhoneScreenBase;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.spongepowered.asm.mixin.Mixin;
@@ -137,7 +137,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
                 this.phoneLeft, this.phoneTop, this.metrics.screenW(), this.metrics.screenH());
         double mx = unscaledX(rawX);
         double my = unscaledY(rawY);
-        int button = PhoneScreenBase.pageButton(nativeButton);
+        int button = ModernUiPlatform.toPageMouseButton(nativeButton);
         if (mcphonemodernui$quickCenter.mouseClicked(mx, my, button,
                 () -> this.openAddonPage(new ModernUiShowcasePage()))) {
             cir.setReturnValue(true);
@@ -158,7 +158,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
                 this.phoneLeft, this.phoneTop, this.metrics.screenW(), this.metrics.screenH());
         double mx = unscaledX(rawX);
         double my = unscaledY(rawY);
-        int button = PhoneScreenBase.pageButton(nativeButton);
+        int button = ModernUiPlatform.toPageMouseButton(nativeButton);
         if (mcphonemodernui$quickCenter.mouseDragged(mx, my, button)) {
             cir.setReturnValue(true);
         }
@@ -177,7 +177,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
                 this.phoneLeft, this.phoneTop, this.metrics.screenW(), this.metrics.screenH());
         double mx = unscaledX(rawX);
         double my = unscaledY(rawY);
-        int button = PhoneScreenBase.pageButton(nativeButton);
+        int button = ModernUiPlatform.toPageMouseButton(nativeButton);
         if (mcphonemodernui$quickCenter.mouseReleased(mx, my, button)) {
             cir.setReturnValue(true);
         }

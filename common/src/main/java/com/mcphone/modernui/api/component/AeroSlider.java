@@ -1,9 +1,9 @@
 package com.mcphone.modernui.api.component;
 
+import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
-import com.november.mcphone.api.client.ui.IPhonePage;
 
 import java.util.function.Consumer;
 
@@ -94,7 +94,7 @@ public class AeroSlider extends AbstractModernWidget {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!visible || !enabled || button != IPhonePage.BUTTON_LEFT || !contains(mouseX, mouseY)) return false;
+        if (!visible || !enabled || button != ModernWidget.BUTTON_LEFT || !contains(mouseX, mouseY)) return false;
         dragging = true;
         updateFromMouse(mouseX);
         return true;
@@ -102,14 +102,14 @@ public class AeroSlider extends AbstractModernWidget {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-        if (!dragging || button != IPhonePage.BUTTON_LEFT) return false;
+        if (!dragging || button != ModernWidget.BUTTON_LEFT) return false;
         updateFromMouse(mouseX);
         return true;
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (!dragging || button != IPhonePage.BUTTON_LEFT) return false;
+        if (!dragging || button != ModernWidget.BUTTON_LEFT) return false;
         dragging = false;
         return true;
     }

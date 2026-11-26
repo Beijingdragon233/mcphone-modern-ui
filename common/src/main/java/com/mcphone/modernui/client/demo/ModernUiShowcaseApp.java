@@ -6,6 +6,7 @@ import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 import com.mcphone.modernui.client.render.HdSurfaceRenderer;
+import com.mcphone.modernui.platform.ModernUiPlatform;
 import com.november.mcphone.api.client.app.IPhoneApp;
 import com.november.mcphone.api.client.ui.IPhonePage;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -19,7 +20,7 @@ import net.minecraft.resources.Identifier;
  */
 public final class ModernUiShowcaseApp implements IPhoneApp {
 
-    private static final Identifier ID = Identifier.fromNamespaceAndPath(ModernUiMod.MODID, "showcase");
+    private static final Identifier ID = ModernUiPlatform.id(ModernUiMod.MODID, "showcase");
 
     @Override
     public Identifier getId() {

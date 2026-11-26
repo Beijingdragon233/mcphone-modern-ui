@@ -1,10 +1,10 @@
 package com.mcphone.modernui.api.component;
 
+import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
-import com.november.mcphone.api.client.ui.IPhonePage;
-import net.minecraft.client.renderer.RenderPipelines;
+import com.mcphone.modernui.platform.ModernUiPlatform;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
@@ -122,15 +122,12 @@ public class AeroImage extends AbstractModernWidget {
             int pad = shape == Shape.SQUARE ? 0 : 1;
             int iw = Math.max(1, boxW - pad * 2);
             int ih = Math.max(1, boxH - pad * 2);
-            g.raw().blit(RenderPipelines.GUI_TEXTURED, texture,
+            ModernUiPlatform.blitTinted(g.raw(), texture,
                     bx + pad, by + pad, 0f, 0f, iw, ih, texWidth, texHeight, texWidth, texHeight, tintColor);
         } else if (itemStack != null && !itemStack.isEmpty()) {
             int ix = bx + (boxW - 16) / 2;
             int iy = by + (boxH - 16) / 2;
-            g.raw().item(itemStack, ix, iy);
-            if (showItemDecorations) {
-                g.raw().itemDecorations(g.font(), itemStack, ix, iy);
-            }
+            ModernUiPlatform.drawItem(g.raw(), g.font(), itemStack, ix, iy, showItemDecorations);
         } else if (avatarInitials != null && !avatarInitials.isEmpty()) {
             int fg = AeroPalette.contrastText(bg);
             String clipped = g.ellipsize(avatarInitials, Math.max(6, boxW - 4));
@@ -145,7 +142,7 @@ public class AeroImage extends AbstractModernWidget {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!visible || !enabled || onClick == null || button != IPhonePage.BUTTON_LEFT || !contains(mouseX, mouseY)) {
+        if (!visible || !enabled || onClick == null || button != ModernWidget.BUTTON_LEFT || !contains(mouseX, mouseY)) {
             return false;
         }
         onClick.run();

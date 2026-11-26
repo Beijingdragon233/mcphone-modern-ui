@@ -4,7 +4,6 @@ import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
 import com.mcphone.modernui.api.widget.ModernWidget;
-import com.november.mcphone.api.client.ui.IPhonePage;
 
 import java.util.function.Supplier;
 
@@ -173,7 +172,7 @@ public class AeroListTile extends AbstractModernWidget {
                 && trailingWidget.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
-        if (onClick != null && button == IPhonePage.BUTTON_LEFT) {
+        if (onClick != null && button == ModernWidget.BUTTON_LEFT) {
             pressed = true;
             return true;
         }
@@ -185,7 +184,7 @@ public class AeroListTile extends AbstractModernWidget {
         if (trailingWidget != null && trailingWidget.mouseReleased(mouseX, mouseY, button)) {
             return true;
         }
-        if (!pressed || button != IPhonePage.BUTTON_LEFT) return false;
+        if (!pressed || button != ModernWidget.BUTTON_LEFT) return false;
         pressed = false;
         if (enabled && contains(mouseX, mouseY) && onClick != null) {
             onClick.run();

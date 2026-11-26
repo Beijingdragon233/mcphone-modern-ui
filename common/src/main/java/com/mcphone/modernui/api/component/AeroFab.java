@@ -1,9 +1,9 @@
 package com.mcphone.modernui.api.component;
 
+import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
-import com.november.mcphone.api.client.ui.IPhonePage;
 
 /**
  * Material 3 Expressive 悬浮操作按钮（Floating Action Button）。
@@ -93,14 +93,14 @@ public class AeroFab extends AbstractModernWidget {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!visible || !enabled || button != IPhonePage.BUTTON_LEFT || !contains(mouseX, mouseY)) return false;
+        if (!visible || !enabled || button != ModernWidget.BUTTON_LEFT || !contains(mouseX, mouseY)) return false;
         pressed = true;
         return true;
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (!pressed || button != IPhonePage.BUTTON_LEFT) return false;
+        if (!pressed || button != ModernWidget.BUTTON_LEFT) return false;
         pressed = false;
         if (enabled && contains(mouseX, mouseY) && onClick != null) {
             onClick.run();

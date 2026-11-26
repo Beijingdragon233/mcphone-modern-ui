@@ -9,7 +9,6 @@ import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AeroColumn;
 import com.mcphone.modernui.api.widget.AeroScrollView;
 import com.mcphone.modernui.api.widget.ModernWidget;
-import com.november.mcphone.api.client.ui.IPhonePage;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -220,12 +219,12 @@ public class AeroBottomSheet implements ModernOverlay {
         boolean inside = mouseX >= sheetX && mouseX < sheetX + sheetW
                 && mouseY >= topY && mouseY < screenY + screenH;
         if (!inside) {
-            if (dismissible && button == IPhonePage.BUTTON_LEFT) {
+            if (dismissible && button == ModernWidget.BUTTON_LEFT) {
                 dismiss();
             }
             return true;
         }
-        if (dismissible && button == IPhonePage.BUTTON_LEFT && mouseY < topY + HANDLE_ZONE_H + 4) {
+        if (dismissible && button == ModernWidget.BUTTON_LEFT && mouseY < topY + HANDLE_ZONE_H + 4) {
             draggingHandle = true;
             return true;
         }

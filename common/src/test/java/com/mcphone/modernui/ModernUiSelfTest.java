@@ -1,5 +1,6 @@
 package com.mcphone.modernui;
 
+import com.november.mcphone.api.client.ui.IPhonePage;
 import com.mcphone.modernui.api.compat.ExternalModernUiData;
 import com.mcphone.modernui.api.compat.ModernUiExternalBridge;
 import com.mcphone.modernui.api.compat.SystemAccentBridge;
@@ -36,7 +37,6 @@ import com.mcphone.modernui.api.widget.AeroScrollView;
 import com.mcphone.modernui.api.widget.AeroTabScaffold;
 import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.client.host.QuickControlCenter;
-import com.november.mcphone.api.client.ui.IPhonePage;
 import com.november.mcphone.api.client.ui.PhoneViewport;
 
 import java.nio.file.Files;
@@ -238,14 +238,14 @@ public final class ModernUiSelfTest {
         scaffold.layout(0, 0, 120, 160);
         assertTrue(scaffold.selectedIndex() == 0 && scaffold.activePage() == pageA, "TabScaffold 默认应选中第 0 页");
         AeroBottomNavBar nav = scaffold.navBar();
-        nav.mouseClicked(nav.x() + nav.width() - 10, nav.y() + 5, IPhonePage.BUTTON_LEFT);
+        nav.mouseClicked(nav.x() + nav.width() - 10, nav.y() + 5, ModernWidget.BUTTON_LEFT);
         assertTrue(scaffold.selectedIndex() == 1 && scaffold.activePage() == pageB, "点击右侧 Tab 应切换到第 1 页");
 
         // SegmentedButton
         AtomicInteger segPicked = new AtomicInteger(-1);
         AeroSegmentedButton seg = new AeroSegmentedButton(List.of("全部", "常用", "收藏"), 0, segPicked::set);
         seg.layout(0, 0, 120, 18);
-        seg.mouseClicked(100, 9, IPhonePage.BUTTON_LEFT);
+        seg.mouseClicked(100, 9, ModernWidget.BUTTON_LEFT);
         assertTrue(seg.selectedIndex() == 2 && segPicked.get() == 2, "SegmentedButton 点击第 3 段应选中索引 2");
 
         // ChipGroup 单选与自动换行
@@ -256,34 +256,34 @@ public final class ModernUiSelfTest {
         int groupH = group.preferredHeight(90);
         assertTrue(groupH >= 36, "窄宽下 ChipGroup 应自动换行，期望高度 >= 36，实际 " + groupH);
         group.layout(0, 0, 90, groupH);
-        c2.mouseClicked(c2.x() + 4, c2.y() + 4, IPhonePage.BUTTON_LEFT);
+        c2.mouseClicked(c2.x() + 4, c2.y() + 4, ModernWidget.BUTTON_LEFT);
         assertTrue(!c1.isSelected() && c2.isSelected() && !c3.isSelected(), "单选模式 ChipGroup 应自动取消先前选中项");
 
         // Dropdown (无宿主时点击循环切换)
         AeroDropdown dropdown = new AeroDropdown("模式", List.of("流畅", "节能", "极速"), 0);
         dropdown.layout(0, 0, 120, 20);
-        dropdown.mouseClicked(60, 10, IPhonePage.BUTTON_LEFT);
+        dropdown.mouseClicked(60, 10, ModernWidget.BUTTON_LEFT);
         assertTrue(dropdown.selectedIndex() == 1 && "节能".equals(dropdown.selectedValue()), "Dropdown 点击应切换到下一项");
 
         // ListTile & FAB & Image
         AtomicBoolean tileClicked = new AtomicBoolean();
         AeroListTile tile = new AeroListTile("外观设置").subtitle("管理主题").onClick(() -> tileClicked.set(true));
         tile.layout(0, 0, 120, tile.preferredHeight(120));
-        tile.mouseClicked(20, 10, IPhonePage.BUTTON_LEFT);
-        tile.mouseReleased(20, 10, IPhonePage.BUTTON_LEFT);
+        tile.mouseClicked(20, 10, ModernWidget.BUTTON_LEFT);
+        tile.mouseReleased(20, 10, ModernWidget.BUTTON_LEFT);
         assertTrue(tileClicked.get(), "ListTile 点击应触发回调");
 
         AtomicBoolean fabClicked = new AtomicBoolean();
         AeroFab fab = new AeroFab("+", "新建", () -> fabClicked.set(true));
         fab.layout(80, 100, fab.preferredWidth(), fab.preferredHeight(100));
-        fab.mouseClicked(90, 110, IPhonePage.BUTTON_LEFT);
-        fab.mouseReleased(90, 110, IPhonePage.BUTTON_LEFT);
+        fab.mouseClicked(90, 110, ModernWidget.BUTTON_LEFT);
+        fab.mouseReleased(90, 110, ModernWidget.BUTTON_LEFT);
         assertTrue(fabClicked.get(), "AeroFab 点击应触发回调");
 
         AtomicBoolean imgClicked = new AtomicBoolean();
         AeroImage avatar = AeroImage.ofAvatar("MC", 0xFF4C8DFF).size(24).onClick(() -> imgClicked.set(true));
         avatar.layout(0, 0, 24, 24);
-        avatar.mouseClicked(12, 12, IPhonePage.BUTTON_LEFT);
+        avatar.mouseClicked(12, 12, ModernWidget.BUTTON_LEFT);
         assertTrue(imgClicked.get(), "AeroImage 点击应触发回调");
     }
 
@@ -312,7 +312,7 @@ public final class ModernUiSelfTest {
         assertTrue("Hell!".equals(field.text()), "Shift+Left + Delete 应删除末尾字符，实际: " + field.text());
 
         // 点击右侧清除按钮
-        field.mouseClicked(field.x() + field.width() - 5, 9, IPhonePage.BUTTON_LEFT);
+        field.mouseClicked(field.x() + field.width() - 5, 9, ModernWidget.BUTTON_LEFT);
         assertTrue(field.text().isEmpty(), "点击清除按钮应清空文本");
 
         // 密码模式禁止 Ctrl+C 复制明文
@@ -365,7 +365,7 @@ public final class ModernUiSelfTest {
         assertTrue(!page.capturesKeyboard(), "未点击输入框前 capturesKeyboard 应为 false");
 
         // 1. 通过顶层 page.mouseClicked 点击嵌套在 Card 里的单行输入框末尾
-        assertTrue(page.mouseClicked(field.x() + 60, field.y() + 6, IPhonePage.BUTTON_LEFT),
+        assertTrue(page.mouseClicked(field.x() + 60, field.y() + 6, ModernWidget.BUTTON_LEFT),
                 "点击嵌套 AeroTextField 应消费鼠标事件");
         assertTrue(page.capturesKeyboard(), "点击嵌套 AeroTextField 后 capturesKeyboard 应为 true");
 
@@ -395,7 +395,7 @@ public final class ModernUiSelfTest {
         assertTrue("Hi".equals(field.text()), "SDL3 Ctrl+V 应恢复 Hi，实际: " + field.text());
 
         // 6. 切换到第二个 Card 的 AeroTextArea（前一个输入框应失焦）
-        assertTrue(page.mouseClicked(area.x() + 6, area.y() + 6, IPhonePage.BUTTON_LEFT),
+        assertTrue(page.mouseClicked(area.x() + 6, area.y() + 6, ModernWidget.BUTTON_LEFT),
                 "点击第二个卡片内的 AeroTextArea 应消费点击");
         assertTrue(page.capturesKeyboard(), "聚焦 AeroTextArea 时 capturesKeyboard 应为 true");
         assertTrue(!field.capturesKeyboard(), "切换焦点后旧 AeroTextField 应失焦");
@@ -406,7 +406,7 @@ public final class ModernUiSelfTest {
         assertTrue("A\n".equals(area.text()), "TextArea SDL3 Backspace 失败，实际: " + area.text());
 
         // 7. 点击普通按钮后应失焦，不再抢占背包键
-        page.mouseClicked(dummyBtn.x() + 6, dummyBtn.y() + 6, IPhonePage.BUTTON_LEFT);
+        page.mouseClicked(dummyBtn.x() + 6, dummyBtn.y() + 6, ModernWidget.BUTTON_LEFT);
         assertTrue(!page.capturesKeyboard(), "点击普通按钮后 capturesKeyboard 应恢复为 false");
     }
 
@@ -438,7 +438,7 @@ public final class ModernUiSelfTest {
         page.showBottomSheet(sheet);
         for (int i = 0; i < 30; i++) sheet.stepAnimation(0.016f);
         // 点击顶部遮罩区域（y=5 在抽屉上方）
-        sheet.mouseClicked(70, 5, IPhonePage.BUTTON_LEFT);
+        sheet.mouseClicked(70, 5, ModernWidget.BUTTON_LEFT);
         assertTrue(sheet.isDismissing(), "点击 BottomSheet 遮罩区域应关闭抽屉");
         for (int i = 0; i < 60; i++) sheet.stepAnimation(0.016f);
         assertTrue(sheet.isFinished(), "BottomSheet 退场动画完成后 isFinished 应为 true");

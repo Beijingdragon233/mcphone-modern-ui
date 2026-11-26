@@ -3,6 +3,7 @@ package com.mcphone.modernui.api.render;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.client.render.HdSurfaceRenderer;
+import com.mcphone.modernui.platform.ModernUiPlatform;
 import com.november.mcphone.api.client.ui.PhoneCanvas;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -29,10 +30,9 @@ public final class AeroGraphics {
     public GuiGraphicsExtractor raw() { return canvas.graphics(); }
     public Font font() { return canvas.font(); }
 
-    /** 统一文字绘制入口，屏蔽 MC 26.3 与旧版 GuiGraphics 的方法名差异。 */
+    /** 统一文字绘制入口，屏蔽 MC 26.x 与旧版 GuiGraphics 的方法名差异。 */
     public void drawText(String text, int x, int y, int color) {
-        if (text == null || text.isEmpty()) return;
-        raw().text(font(), text, x, y, color, false);
+        ModernUiPlatform.drawText(raw(), font(), text, x, y, color);
     }
 
     public ModernUiTheme theme() { return theme; }
@@ -323,15 +323,13 @@ public final class AeroGraphics {
     /** 绘制标题文字（Aero 模式附带微光 Halo，Material 3 模式保持极简清晰）。 */
     public void drawTextWithHalo(String text, int x, int y, int color) {
         if (text == null || text.isEmpty()) return;
-        GuiGraphicsExtractor g = raw();
-        Font f = font();
         if (!theme.isMaterialExpressive()) {
             int halo = palette().textHalo();
             if (((halo >>> 24) & 0xFF) > 0) {
-                g.text(f, text, x + 1, y + 1, halo, false);
+                drawText(text, x + 1, y + 1, halo);
             }
         }
-        g.text(f, text, x, y, color, false);
+        drawText(text, x, y, color);
     }
 
     /** 截断超长文本并加省略号。 */

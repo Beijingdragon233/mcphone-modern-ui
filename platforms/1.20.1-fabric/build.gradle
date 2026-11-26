@@ -1,0 +1,7 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'fabric-loom' version '1.17.20'
+}
+
+apply from: '../../gradle/modernui-fabric.gradle'

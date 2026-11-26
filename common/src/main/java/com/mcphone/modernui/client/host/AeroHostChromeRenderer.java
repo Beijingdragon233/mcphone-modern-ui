@@ -4,6 +4,7 @@ import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 import com.mcphone.modernui.client.render.HdSurfaceRenderer;
+import com.mcphone.modernui.platform.ModernUiPlatform;
 import com.november.mcphone.core.client.DeviceMetrics;
 import com.november.mcphone.core.client.GuiUtil;
 import com.november.mcphone.core.client.HomeLayout;
@@ -384,8 +385,8 @@ public final class AeroHostChromeRenderer {
 
         String nameStr = GuiUtil.truncate(font, senderName == null ? "" : senderName, Math.max(8, textW - badgeW - 3));
         String bodyStr = GuiUtil.truncate(font, text == null ? "" : text, Math.max(8, textW));
-        g.text(font, nameStr, textX, 6, p.textPrimary(), false);
-        g.text(font, bodyStr, textX, 17, p.textSecondary(), false);
+        ModernUiPlatform.drawText(g, font, nameStr, textX, 6, p.textPrimary());
+        ModernUiPlatform.drawText(g, font, bodyStr, textX, 17, p.textSecondary());
 
         if (count > 1) {
             int bx = width - pad - 2 - badgeW;
@@ -395,8 +396,8 @@ public final class AeroHostChromeRenderer {
                 g.fill(bx, by, bx + badgeW, by + bh, accent);
             }
             int badgeFg = AeroPalette.contrastText(p.accentColor());
-            g.text(font, badgeLabel, bx + (badgeW - font.width(badgeLabel)) / 2,
-                    by + (bh - font.lineHeight) / 2 + 1, badgeFg, false);
+            ModernUiPlatform.drawText(g, font, badgeLabel, bx + (badgeW - font.width(badgeLabel)) / 2,
+                    by + (bh - font.lineHeight) / 2 + 1, badgeFg);
         }
     }
 }

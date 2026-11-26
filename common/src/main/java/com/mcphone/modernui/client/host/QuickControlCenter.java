@@ -13,6 +13,7 @@ import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 import com.mcphone.modernui.client.render.HdSurfaceRenderer;
 import com.mcphone.modernui.client.render.NativeBackdropBlur;
+import com.mcphone.modernui.platform.ModernUiPlatform;
 import com.november.mcphone.core.client.PhoneTheme;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -428,7 +429,7 @@ public final class QuickControlCenter {
             int innerX = panelX + PAD;
             String clock = LocalTime.now().format(CLOCK_FMT);
             int headerTextY = topY + PAD + (HEADER_H - font.lineHeight) / 2;
-            g.text(font, clock, innerX, headerTextY, pal.textPrimary(), false);
+            ModernUiPlatform.drawText(g, font, clock, innerX, headerTextY, pal.textPrimary());
 
             int clockW = font.width(clock);
             String statusNote = (feedbackSeconds > 0f && feedbackText != null)
@@ -438,7 +439,7 @@ public final class QuickControlCenter {
             if (noteMaxW > 12) {
                 String clipped = ellipsize(font, statusNote, noteMaxW);
                 int noteColor = (feedbackSeconds > 0f) ? pal.accentColor() : pal.textSecondary();
-                g.text(font, clipped, innerX + clockW + 5, headerTextY, noteColor, false);
+                ModernUiPlatform.drawText(g, font, clipped, innerX + clockW + 5, headerTextY, noteColor);
             }
 
             boolean gearHover = hitRect(mouseX, mouseY, gearX - 1, gearY - 1, gearSize + 2, gearSize + 2);
@@ -450,8 +451,8 @@ public final class QuickControlCenter {
             }
             int gearFg = gearHover ? AeroPalette.contrastText(pal.accentColor()) : pal.textPrimary();
             String gearGlyph = "⚙";
-            g.text(font, gearGlyph, gearX + (gearSize - font.width(gearGlyph)) / 2,
-                    gearY + (gearSize - font.lineHeight) / 2 + 1, gearFg, false);
+            ModernUiPlatform.drawText(g, font, gearGlyph, gearX + (gearSize - font.width(gearGlyph)) / 2,
+                    gearY + (gearSize - font.lineHeight) / 2 + 1, gearFg);
 
             // 4. 2x2 快捷磁贴
             String onText = ModernI18n.tr("mcphonemodernui.common.on", "开启");
@@ -541,8 +542,8 @@ public final class QuickControlCenter {
         String t2 = ellipsize(font, sub, textMaxW);
         int topLineY = ty + 3;
         int botLineY = ty + th - font.lineHeight - 2;
-        g.text(font, t1, tx + 5, topLineY, titleFg, false);
-        g.text(font, t2, tx + 5, botLineY, subFg, false);
+        ModernUiPlatform.drawText(g, font, t1, tx + 5, topLineY, titleFg);
+        ModernUiPlatform.drawText(g, font, t2, tx + 5, botLineY, subFg);
     }
 
     private void renderPillSlider(GuiGraphicsExtractor g, Font font, int index, String label, String valueText,
@@ -579,9 +580,9 @@ public final class QuickControlCenter {
         int ty = sy + (sh - font.lineHeight) / 2 + 1;
         int leftFg = AeroPalette.contrastText(fillColor);
         int rightFg = (clamped > 0.72f) ? leftFg : p.textPrimary();
-        g.text(font, label, sx + 6, ty, leftFg, false);
+        ModernUiPlatform.drawText(g, font, label, sx + 6, ty, leftFg);
         int vw = font.width(valueText);
-        g.text(font, valueText, sx + sw - vw - 5, ty, rightFg, false);
+        ModernUiPlatform.drawText(g, font, valueText, sx + sw - vw - 5, ty, rightFg);
     }
 
     private static boolean hitRect(double mx, double my, int x, int y, int w, int h) {

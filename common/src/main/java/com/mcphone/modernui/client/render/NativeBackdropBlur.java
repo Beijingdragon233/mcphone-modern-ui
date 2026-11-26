@@ -3,21 +3,16 @@ package com.mcphone.modernui.client.render;
 import com.mcphone.modernui.api.config.ModernUiHostConfig;
 import com.mcphone.modernui.api.render.GlassBackdropRenderer;
 import com.mcphone.modernui.client.host.HudModeProbe;
+import com.mcphone.modernui.platform.ModernUiPlatform;
 import com.november.mcphone.api.client.ui.PhoneCanvas;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 
 /**
- * MC 26.3 原生 GPU 真背景模糊实现（基于 {@link GuiGraphicsExtractor#nextStratum()} 与
- * {@link GuiGraphicsExtractor#blurBeforeThisStratum()}）。
+ * 原生 GPU 背景模糊管理（支持 26.x {@code blurBeforeThisStratum}，低版本自动降级为半透明毛玻璃底板）。
  *
- * <p>具备两重安全保护：</p>
- * <ul>
- *   <li><b>HUD 隔离保护</b>：副手 HUD 悬浮态（{@code screen == null} 或 {@code renderAsHud} 期间）与
- *       Alt 原地交互态（{@code PhoneScreen.hudMode == true}）自动跳过全屏模糊，绝不模糊游戏画面；</li>
- *   <li><b>帧级去重保护</b>：同一渲染帧内最多触发一次背景模糊，防止重复模糊把前景卡片和状态栏糊掉。</li>
- * </ul>
+ * <p>具备 HUD 隔离保护（副手 HUD / Alt 原地交互自动跳过）与帧级去重保护。</p>
  */
 public final class NativeBackdropBlur implements GlassBackdropRenderer {
 
@@ -45,9 +40,7 @@ public final class NativeBackdropBlur implements GlassBackdropRenderer {
     public static boolean isInHudRender() {
         if (hudRenderDepth > 0) return true;
         try {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc == null || mc.gui == null) return false;
-            Screen screen = mc.gui.screen();
+            Screen screen = ModernUiPlatform.currentScreen(Minecraft.getInstance());
             return screen instanceof HudModeProbe probe && probe.mcphonemodernui$isHudMode();
         } catch (Throwable ignored) {
             return false;
@@ -57,19 +50,16 @@ public final class NativeBackdropBlur implements GlassBackdropRenderer {
     /** 仅在全屏打开手机 Screen（非副手 HUD、非 Alt 原地 HUD 交互）时允许触发全屏 GPU 模糊。 */
     public static boolean isBlurAllowedInCurrentContext() {
         if (hudRenderDepth > 0) return false;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.gui == null) return false;
-        Screen screen = mc.gui.screen();
-        if (screen == null) return false;
-        if (screen instanceof HudModeProbe probe && probe.mcphonemodernui$isHudMode()) {
+        try {
+            Screen screen = ModernUiPlatform.currentScreen(Minecraft.getInstance());
+            if (screen == null) return false;
+            return !(screen instanceof HudModeProbe probe && probe.mcphonemodernui$isHudMode());
+        } catch (Throwable ignored) {
             return false;
         }
-        return true;
     }
 
-    /**
-     * 在当前帧内安全触发一次 GPU 背景模糊（副手 HUD 模式下自动跳过，已模糊过则直接跳过）。
-     */
+    /** 在当前帧内安全触发一次 GPU 背景模糊（不支持或副手 HUD 模式下自动跳过）。 */
     public static boolean blurOnceThisFrame(GuiGraphicsExtractor g) {
         if (g == null || !ModernUiHostConfig.isBackdropBlurEnabled()) return false;
         if (!isBlurAllowedInCurrentContext()) return false;
@@ -80,11 +70,12 @@ public final class NativeBackdropBlur implements GlassBackdropRenderer {
             return false;
         }
         try {
-            g.nextStratum();
-            g.blurBeforeThisStratum();
-            lastBlurredGraphicsIdentity = id;
-            lastBlurredTimeNanos = now;
-            return true;
+            if (ModernUiPlatform.triggerBackdropBlur(g)) {
+                lastBlurredGraphicsIdentity = id;
+                lastBlurredTimeNanos = now;
+                return true;
+            }
+            return false;
         } catch (Throwable ignored) {
             return false;
         }

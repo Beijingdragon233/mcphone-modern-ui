@@ -1,11 +1,11 @@
 package com.mcphone.modernui.api.component;
 
+import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.api.input.ModernKeyCodes;
 import com.mcphone.modernui.api.input.ModernTextInputBridge;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
-import com.november.mcphone.api.client.ui.IPhonePage;
 import net.minecraft.client.gui.Font;
 
 import java.util.ArrayList;
@@ -224,7 +224,7 @@ public class AeroTextArea extends AbstractModernWidget {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!visible || !enabled || button != IPhonePage.BUTTON_LEFT || !contains(mouseX, mouseY)) return false;
+        if (!visible || !enabled || button != ModernWidget.BUTTON_LEFT || !contains(mouseX, mouseY)) return false;
         if (!focused) onFocusChanged(true);
         cursorTick = 0;
         cursor = buffer.length();

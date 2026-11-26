@@ -1,0 +1,168 @@
+def repoRoot = file('../..')
+def repoPropsFile = new File(repoRoot, 'gradle.properties')
+if (!repoPropsFile.exists()) {
+    throw new GradleException("Missing root gradle.properties: ${repoPropsFile.canonicalPath}")
+}
+def repoProps = new Properties()
+repoPropsFile.withReader('UTF-8') { repoProps.load(it) }
+['mod_id', 'mod_name', 'mod_license', 'mod_group_id', 'mod_version', 'mod_authors', 'mcphone_min_version'].each { k ->
+    if (!repoProps.containsKey(k)) throw new GradleException("Root gradle.properties missing ${k}")
+    project.ext[k] = repoProps.getProperty(k)
+}
+
+version = mod_version
+group = mod_group_id
+base { archivesName = "mcphone-modern-ui-${minecraft_version}-${target_loader}" }
+
+def targetJava = (project.property('java_version') as String) as int
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(targetJava)
+    withSourcesJar()
+}
+
+repositories {
+    mavenCentral()
+}
+
+// Resolve local MCphone jar automatically from platforms/<target>/libs/mcphone-*.jar
+def libsDir = file('libs')
+def explicitJar = findProperty('mcphone_jar')
+def resolvedMcphoneJar = explicitJar ? file(explicitJar) : (
+        libsDir.isDirectory()
+                ? libsDir.listFiles()?.findAll { it.name.startsWith('mcphone-') && it.name.endsWith('.jar') }?.sort { it.name }?.last()
+                : null
+)
+if (resolvedMcphoneJar == null || !resolvedMcphoneJar.exists()) {
+    throw new GradleException("Missing MCphone jar in ${libsDir.absolutePath} (expected mcphone-*-${minecraft_version}-${target_loader}.jar)")
+}
+project.ext.mcphoneJar = resolvedMcphoneJar
+
+def graphicsFqn = (findProperty('graphics_type') ?: 'net.minecraft.client.gui.GuiGraphicsExtractor').toString()
+def graphicsSimple = graphicsFqn.substring(graphicsFqn.lastIndexOf('.') + 1)
+def graphicsDesc = "L${graphicsFqn.replace('.', '/')};"
+def usesIdentifier = (findProperty('uses_identifier') ?: 'true').toString().toBoolean()
+def mixinRemapMode = (findProperty('mixin_remap') ?: 'false').toString().toLowerCase()
+def phoneToastTwoArg = (findProperty('phone_toast_two_arg') ?: 'false').toString().toBoolean()
+def compatLayer = project.property('compat_layer') as String
+
+def preparedCommonJava = layout.buildDirectory.dir('generated/commonJava')
+def prepareCommonSources = tasks.register('prepareCommonSources', Sync) {
+    from '../../common/src/main/java'
+    into preparedCommonJava
+    filteringCharset = 'UTF-8'
+    inputs.properties(
+            graphicsFqn: graphicsFqn,
+            usesIdentifier: usesIdentifier,
+            mixinRemapMode: mixinRemapMode,
+            phoneToastTwoArg: phoneToastTwoArg,
+            compatLayer: compatLayer
+    )
+    filter { String line ->
+        if (phoneToastTwoArg) {
+            line = line.replace('drawToast(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;J)V',
+                                'draw(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;)V')
+                       .replace('long timeSinceLastVisible, CallbackInfo ci', 'CallbackInfo ci')
+        }
+        if (graphicsFqn != 'net.minecraft.client.gui.GuiGraphicsExtractor') {
+            line = line.replace('net.minecraft.client.gui.GuiGraphicsExtractor', graphicsFqn)
+                       .replace('Lnet/minecraft/client/gui/GuiGraphicsExtractor;', graphicsDesc)
+                       .replace('GuiGraphicsExtractor', graphicsSimple)
+        }
+        if (!usesIdentifier) {
+            line = line.replace('net.minecraft.resources.Identifier', 'net.minecraft.resources.ResourceLocation')
+                       .replace('Lnet/minecraft/resources/Identifier;', 'Lnet/minecraft/resources/ResourceLocation;')
+                       .replace('Identifier', 'ResourceLocation')
+        }
+        if (mixinRemapMode == 'true' || mixinRemapMode == 'fabric') {
+            line = line.replace(', remap = false)', ')')
+        } else if (mixinRemapMode == 'forge') {
+            // Forge SRG keeps Mojang class names; only inherited Minecraft Screen methods need SRG remapping.
+            ['mouseClicked(DDI)Z', 'mouseDragged(DDIDD)Z', 'mouseReleased(DDI)Z', 'keyPressed(III)Z', 'removed()V'].each { m ->
+                if (line.contains("method = \"${m}\"")) {
+                    line = line.replace("method = \"${m}\",", "method = \"${m}\", remap = true,")
+                }
+            }
+        }
+        return line
+    }
+}
+
+def preparedTestJava = layout.buildDirectory.dir('generated/testJava')
+def prepareTestSources = tasks.register('prepareTestSources', Sync) {
+    from '../../common/src/test/java'
+    into preparedTestJava
+    filteringCharset = 'UTF-8'
+    inputs.properties(graphicsFqn: graphicsFqn, usesIdentifier: usesIdentifier)
+    filter { String line ->
+        if (graphicsFqn != 'net.minecraft.client.gui.GuiGraphicsExtractor') {
+            line = line.replace('net.minecraft.client.gui.GuiGraphicsExtractor', graphicsFqn)
+                       .replace('GuiGraphicsExtractor', graphicsSimple)
+        }
+        if (!usesIdentifier) {
+            line = line.replace('net.minecraft.resources.Identifier', 'net.minecraft.resources.ResourceLocation')
+                       .replace('Identifier', 'ResourceLocation')
+        }
+        return line
+    }
+}
+
+sourceSets.main {
+    java.srcDirs = [
+            preparedCommonJava,
+            "../../compat/${compatLayer}/src/main/java",
+            "../../loaders/${target_loader}/src/main/java",
+            'src/main/java'
+    ]
+    resources.srcDir '../../common/src/main/resources'
+}
+
+sourceSets.test {
+    java.srcDirs = [preparedTestJava]
+}
+
+tasks.named('compileJava') {
+    dependsOn prepareCommonSources
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('compileTestJava') {
+    dependsOn prepareTestSources
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('sourcesJar') {
+    dependsOn prepareCommonSources
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.named('jar') {
+    from '../../LICENSE'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+def modernUiSelfTest = tasks.register('modernUiSelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs core theme, motion, layout, i18n, and input self-tests without launching Minecraft.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.mcphone.modernui.ModernUiSelfTest'
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(targetJava)
+    }
+}
+
+tasks.named('check') {
+    dependsOn modernUiSelfTest
+}
+
+tasks.named('test') {
+    enabled = false
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            artifactId = "mcphone-modern-ui-${minecraft_version}-${target_loader}"
+        }
+    }
+}

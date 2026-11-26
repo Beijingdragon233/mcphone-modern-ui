@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${mod_version}",
+  "name": "${mod_name}",
+  "description": "Material 3 Expressive UI library & non-invasive host chrome engine for MCphone addons.",
+  "authors": ["${mod_authors}"],
+  "license": "${mod_license}",
+  "icon": "logo.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.mcphone.modernui.ModernUiFabric"
+    ]
+  },
+  "mixins": [
+    "mcphonemodernui.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "${minecraft_version}",
+    "java": ">=${java_version}",
+    "mcphone": ">=${mcphone_min_version}"
+  },
+  "suggests": {
+    "modernui": "*"
+  }
+}

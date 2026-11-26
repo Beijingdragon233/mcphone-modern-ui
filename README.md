@@ -1,7 +1,30 @@
 # MCphone 现代化UI (`mcphone-modern-ui`)
 
 面向 **MCphone** 附属生态（以及“附属的附属”多级扩展）的独立客户端 UI 前置组件库与全局外观引擎。  
-默认采用 **Material 3 Expressive 莫奈动态视觉**（兼顾怀旧 **Win7 Aero 毛玻璃** 预设），**零修改 MCphone 本体源码**。
+默认采用 **Material 3 Expressive 莫奈动态视觉**（兼顾怀旧 **Win7 Aero 毛玻璃** 预设），**零修改 MCphone 本体源码**，最低仅需 `MCphone >= 1.12.0`。
+
+---
+
+## 多版本支持矩阵（共 12 个官方 / 社区 MC 1.20+ 目标）
+
+所有目标共享同一套 `common/` 组件库、主题系统、动画引擎、国际化和非侵入宿主 Mixin，通过 `compat/<version>` 适配层与 `loaders/<loader>` 入口统一编译并通过 `ModernUiSelfTest` 自测：
+
+| Minecraft | 加载器 | Java | 兼容层 | Gradle 目录 | Maven Artifact ID |
+|---|---|---|---|---|---|
+| `26.3` | NeoForge | 25 | `mc263` | `platforms/26.3-neoforge` | `mcphone-modern-ui-26.3-neoforge` |
+| `26.3` | Fabric | 25 | `mc263` | `platforms/26.3-fabric` | `mcphone-modern-ui-26.3-fabric` |
+| `26.2` | NeoForge | 25 | `mc262` | `platforms/26.2-neoforge` | `mcphone-modern-ui-26.2-neoforge` |
+| `26.2` | Fabric | 25 | `mc262` | `platforms/26.2-fabric` | `mcphone-modern-ui-26.2-fabric` |
+| `26.1.2` | NeoForge | 25 | `mc261` | `platforms/26.1.2-neoforge` | `mcphone-modern-ui-26.1.2-neoforge` |
+| `26.1.2` | Fabric | 25 | `mc261` | `platforms/26.1.2-fabric` | `mcphone-modern-ui-26.1.2-fabric` |
+| `1.21.11` | NeoForge | 21 | `mc12111` | `platforms/1.21.11-neoforge` | `mcphone-modern-ui-1.21.11-neoforge` |
+| `1.21.11` | Fabric | 21 | `mc12111` | `platforms/1.21.11-fabric` | `mcphone-modern-ui-1.21.11-fabric` |
+| `1.21.1` | NeoForge | 21 | `mc1211` | `platforms/1.21.1-neoforge` | `mcphone-modern-ui-1.21.1-neoforge` |
+| `1.21.1` | Fabric | 21 | `mc1211` | `platforms/1.21.1-fabric` | `mcphone-modern-ui-1.21.1-fabric` |
+| `1.20.1` | Fabric | 17 | `mc1201` | `platforms/1.20.1-fabric` | `mcphone-modern-ui-1.20.1-fabric` |
+| `1.20.1` | Forge | 17 | `mc1201` | `platforms/1.20.1-forge` | `mcphone-modern-ui-1.20.1-forge` |
+
+> 目标清单元数据位于 [`targets.json`](targets.json)。
 
 ---
 
@@ -10,8 +33,9 @@
 ### 1. 宿主外观增强（非侵入 `require = 0` Mixin）
 - **哑光金属中框与高清系统栏**：自定义圆角外壳、莫奈磨砂状态栏、底部手势小白条、壁纸上下柔光氛围渐变。
 - **顶部下拉快捷控制中心**：在非 HUD 模式下点击状态栏或从状态栏向下拖动即可滑出控制面板，随时调节莫奈主题、毛玻璃模糊、氛围光晕、系统/Modern UI 取色、界面实体度与圆角弧度。
-- **消息通知与桌面文件夹美化**：`PhoneToast` 悬浮莫奈圆角通知卡片与 `HomeBackdrop` 毛玻璃文件夹面板。
+- **消息通知与桌面文件夹美化**：`PhoneToast` 悬浮莫奈圆角通知卡片（自动适配 `drawToast` 与 `draw` 双签名）与 `HomeBackdrop` 毛玻璃文件夹面板。
 - **HUD 隔离保护与安全降级**：副手 HUD 与 Alt 原地交互态自动跳过全屏 GPU 模糊，所有宿主 Mixin 均标记 `require = 0`，不破坏 MCphone 升级兼容性。
+- **完整客户端国际化（i18n）**：完整对称的 `zh_cn.json` / `en_us.json` 词条，无头单测环境下自动降级。
 
 ### 2. 面向下游附属的完整 UI SDK
 - **页面宿主与路由转场**：`ModernPhonePage` + `ModernSubPage` 开箱提供标题栏、多级路由栈（`push`/`pop` 平滑滑入视差动画）、模态覆层栈（`showDialog`/`showBottomSheet`/`showOverlay`）、悬浮操作按钮（`setFab` / `floatingActionButton()`）与反色胶囊 Toast（`showToast`）。
@@ -21,7 +45,7 @@
   - **高频组件**：`AeroBottomNavBar`（滑动选中胶囊 + 未读角标）、`AeroSegmentedButton`、`AeroChip` / `AeroChipGroup`（流式自动换行，单选/多选）、`AeroFab`（方圆/胶囊扩展悬浮按钮）、`AeroListTile`、`AeroDropdown`（弹出底部抽屉单选）、`AeroImage`（贴图 / `ItemStack` 物品图标 / 圆形首字母头像）
   - **文本输入**：`AeroTextField`（光标定位、双击全选、Shift 选区、Ctrl+A/C/X/V 剪贴板、密码掩码、一键清空）、`AeroTextArea`（多行编辑、自动折行、Enter 换行、滚轮滚动、字数统计）
   - **模态覆层**：`AeroDialog`（确认弹窗）、`AeroBottomSheet`（可向下拖动把手关闭的底部抽屉）、`ModernOverlay`（自定义覆层接口）
-- **MC 26.3 SDL3 输入完整兼容**：
+- **跨版本输入与 MC 26.3 SDL3 完整兼容**：
   - `ModernKeyCodes`：跨版本无歧义识别 MC 26.3 SDL3 与传统 GLFW 键码及修饰位。
   - `ModernTextInputBridge`：聚焦时自动激活 MC 26.3 `TextInputManager`（`SDL_StartTextInput`）并上报光标屏幕区域，确保中英文输入与系统输入法候选框跟随光标。
 - **全局主题与软联动**：
@@ -30,17 +54,36 @@
 
 ---
 
-## 下游附属快速接入（Minecraft 26.3 NeoForge）
+## 仓库目录结构
 
-### 1. 发布或引入依赖
-在本仓库执行以下命令发布到本地 Maven 仓库（或直接将 `platforms/26.3-neoforge/build/libs/mcphone-modern-ui-26.3-neoforge-0.1.0.jar` 放入下游 `libs/`）：
-
-```powershell
-cd platforms\26.3-neoforge
-.\gradlew.bat check build publishToMavenLocal
+```text
+mcphone-modern-ui/
+├── common/                 # 跨版本共享的 API、组件、主题、i18n、Mixin 与无头自测
+├── compat/                 # MC 版本渲染/输入/贴图适配层 (mc263/mc262/mc261/mc12111/mc1211/mc1201)
+├── loaders/                # 加载器客户端入口 (neoforge/fabric/forge)
+├── gradle/                 # 共享构建脚本与模组元数据模板
+├── platforms/              # 12 个独立目标构建工程（本地 MCphone jar 放入各自 libs/）
+├── targets.json            # 12 个目标的版本与编译配置清单
+└── build-all.ps1           # Windows 一键全版本构建、自测并收集产物到 dist/
 ```
 
-下游附属 `build.gradle` 示例：
+---
+
+## 下游附属快速接入
+
+### 1. 发布到本地 Maven 或直接引入 Jar
+先将对应版本的 `mcphone-*.jar`（`>= 1.12.0`）放入 `platforms/<target>/libs/`，然后构建并发布到本地 Maven：
+
+```powershell
+# 构建单个目标（例如 26.3-neoforge 或 1.21.1-fabric）
+cd platforms\26.3-neoforge
+.\gradlew.bat check build publishToMavenLocal
+
+# 或一键构建全部 12 个目标（自动选择 JDK 17 / 21 / 25）
+.\build-all.ps1 -PublishMavenLocal
+```
+
+下游附属 `build.gradle` 示例（将 `<target>` 替换为表中的目标名，如 `26.3-neoforge`、`1.21.1-fabric`、`1.20.1-forge`）：
 
 ```groovy
 repositories {
@@ -49,13 +92,14 @@ repositories {
 }
 
 dependencies {
-    compileOnly "com.mcphone.modernui:mcphone-modern-ui-26.3-neoforge:0.1.0"
-    localRuntime "com.mcphone.modernui:mcphone-modern-ui-26.3-neoforge:0.1.0"
+    compileOnly "com.mcphone.modernui:mcphone-modern-ui-<target>:0.1.0"
+    localRuntime "com.mcphone.modernui:mcphone-modern-ui-<target>:0.1.0"
 }
 ```
 
-下游附属 `neoforge.mods.toml` 声明依赖：
+模组依赖声明示例：
 
+- **NeoForge** (`META-INF/neoforge.mods.toml`) / **Forge** (`META-INF/mods.toml`)：
 ```toml
 [[dependencies.${mod_id}]]
 modId = "mcphonemodernui"
@@ -63,6 +107,12 @@ type = "required"
 versionRange = "[0.1.0,)"
 ordering = "AFTER"
 side = "CLIENT"
+```
+- **Fabric** (`fabric.mod.json`)：
+```json
+"depends": {
+  "mcphonemodernui": ">=0.1.0"
+}
 ```
 
 ---
@@ -176,6 +226,11 @@ public final class MyThemeProvider implements ModernUiThemeProvider {
 ## 本地构建与自测
 
 ```powershell
-cd platforms\26.3-neoforge
-.\gradlew.bat check build --offline
+# 一键全版本构建 + 自测（产物收集至 dist/）
+.\build-all.ps1
+
+# 仅构建指定版本（例如 26.3-neoforge 与 1.20.1-forge）
+.\build-all.ps1 -Targets @('26.3-neoforge', '1.20.1-forge')
 ```
+
+> JDK 要求：`26.x` 需要 JDK 25；`1.21.x` 与 `1.20.1-fabric`（Gradle JVM）需要 JDK 21；`1.20.1-forge`（Gradle 8.8）需要 JDK 17。可通过环境变量 `JAVA_HOME_17` / `JAVA_HOME_21` / `JAVA_HOME_25` 指定路径。

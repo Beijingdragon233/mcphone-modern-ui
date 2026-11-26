@@ -1,0 +1,87 @@
+package com.mcphone.modernui.platform;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Minecraft 1.20.1 平台兼容实现（GuiGraphics、ResourceLocation.tryBuild、DynamicTexture(NativeImage) 线性过滤）。
+ */
+public final class ModernUiPlatform {
+
+    private ModernUiPlatform() {}
+
+    public static ResourceLocation id(String namespace, String path) {
+        return new ResourceLocation(namespace, path);
+    }
+
+    public static void drawText(GuiGraphics g, Font font, String text, int x, int y, int color) {
+        if (text == null || text.isEmpty()) return;
+        g.drawString(font, text, x, y, color, false);
+    }
+
+    public static void drawItem(GuiGraphics g, Font font, ItemStack stack, int x, int y, boolean decorations) {
+        if (stack == null || stack.isEmpty()) return;
+        g.renderItem(stack, x, y);
+        if (decorations) {
+            g.renderItemDecorations(font, stack, x, y);
+        }
+    }
+
+    public static void blitTinted(GuiGraphics g, ResourceLocation texture,
+                                  int x, int y, float u, float v, int w, int h,
+                                  int regionW, int regionH, int texW, int texH, int argb) {
+        float a = ((argb >>> 24) & 0xFF) / 255f;
+        float r = ((argb >>> 16) & 0xFF) / 255f;
+        float gr = ((argb >>> 8) & 0xFF) / 255f;
+        float b = (argb & 0xFF) / 255f;
+        RenderSystem.enableBlend();
+        g.setColor(r, gr, b, a);
+        g.blit(texture, x, y, w, h, u, v, regionW, regionH, texW, texH);
+        g.setColor(1f, 1f, 1f, 1f);
+    }
+
+    public static void setNativePixelArgb(NativeImage image, int x, int y, int argb) {
+        int a = (argb >>> 24) & 0xFF;
+        int r = (argb >>> 16) & 0xFF;
+        int gr = (argb >>> 8) & 0xFF;
+        int b = argb & 0xFF;
+        image.setPixelRGBA(x, y, (a << 24) | (b << 16) | (gr << 8) | r);
+    }
+
+    public static void registerLinearTexture(Minecraft mc, ResourceLocation id, NativeImage image) {
+        TextureRegistrar.register(mc, id, image);
+    }
+
+    public static Screen currentScreen(Minecraft mc) {
+        return mc == null ? null : mc.screen;
+    }
+
+    public static boolean triggerBackdropBlur(GuiGraphics g) {
+        return false;
+    }
+
+    public static void setTextInputFocused(Object owner, boolean focused) {
+    }
+
+    public static void updateTextInputArea(GuiGraphics g, int caretX, int caretY, int caretHeight) {
+    }
+
+    public static int toPageMouseButton(int nativeButton) {
+        return nativeButton;
+    }
+
+    private static final class TextureRegistrar {
+        static void register(Minecraft mc, ResourceLocation id, NativeImage image) {
+            DynamicTexture tex = new DynamicTexture(image);
+            tex.setFilter(true, false);
+            mc.getTextureManager().register(id, tex);
+        }
+    }
+}

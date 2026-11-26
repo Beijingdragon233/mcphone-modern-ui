@@ -3,6 +3,7 @@
 **/.gradle/
 build/
 **/build/
+dist/
 
 # External local dependency jars (download MCphone jar into platforms/<target>/libs/)
 platforms/*/libs/*.jar

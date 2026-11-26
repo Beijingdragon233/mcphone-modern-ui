@@ -1,11 +1,11 @@
 package com.mcphone.modernui.api.component;
 
+import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.api.overlay.AeroBottomSheet;
 import com.mcphone.modernui.api.page.ModernPhonePage;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
-import com.november.mcphone.api.client.ui.IPhonePage;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -93,7 +93,7 @@ public class AeroDropdown extends AbstractModernWidget {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!visible || !enabled || options.isEmpty() || button != IPhonePage.BUTTON_LEFT || !contains(mouseX, mouseY)) {
+        if (!visible || !enabled || options.isEmpty() || button != ModernWidget.BUTTON_LEFT || !contains(mouseX, mouseY)) {
             return false;
         }
         if (hostPage != null) {

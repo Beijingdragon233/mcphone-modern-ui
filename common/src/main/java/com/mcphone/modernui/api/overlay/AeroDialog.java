@@ -11,7 +11,6 @@ import com.mcphone.modernui.api.widget.AeroColumn;
 import com.mcphone.modernui.api.widget.AeroRow;
 import com.mcphone.modernui.api.widget.AeroScrollView;
 import com.mcphone.modernui.api.widget.ModernWidget;
-import com.november.mcphone.api.client.ui.IPhonePage;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -242,7 +241,7 @@ public class AeroDialog implements ModernOverlay {
         int dy = boxY + animatedOffsetY();
         boolean inside = mouseX >= boxX && mouseX < boxX + boxW && mouseY >= dy && mouseY < dy + boxH;
         if (!inside) {
-            if (dismissible && button == IPhonePage.BUTTON_LEFT) {
+            if (dismissible && button == ModernWidget.BUTTON_LEFT) {
                 dismiss();
             }
             return true;

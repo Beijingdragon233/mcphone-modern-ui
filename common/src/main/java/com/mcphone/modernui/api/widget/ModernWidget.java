@@ -10,6 +10,9 @@ import com.mcphone.modernui.api.render.AeroGraphics;
  */
 public interface ModernWidget {
 
+    /** 鼠标左键编号（与 MCphone IPhonePage 对外编号一致，兼容上游与分支所有 1.20+ 版本）。 */
+    int BUTTON_LEFT = 0;
+
     int x();
     int y();
     int width();

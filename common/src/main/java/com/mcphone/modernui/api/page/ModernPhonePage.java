@@ -1,5 +1,7 @@
 package com.mcphone.modernui.api.page;
 
+import com.november.mcphone.api.client.ui.IPhonePage;
+import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.api.component.AeroFab;
 import com.mcphone.modernui.api.config.ModernUiHostConfig;
 import com.mcphone.modernui.api.overlay.AeroBottomSheet;
@@ -11,7 +13,6 @@ import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 import com.mcphone.modernui.api.widget.AeroTabScaffold;
 import com.mcphone.modernui.client.render.NativeBackdropBlur;
-import com.november.mcphone.api.client.ui.IPhonePage;
 import com.november.mcphone.api.client.ui.PhoneCanvas;
 import com.november.mcphone.api.client.ui.PhoneViewport;
 
@@ -460,7 +461,7 @@ public class ModernPhonePage implements IPhonePage {
         if (top != null) {
             return top.mouseClicked(mouseX, mouseY, button);
         }
-        if (viewport != null && button == BUTTON_LEFT && stack.size() > 1) {
+        if (viewport != null && button == ModernWidget.BUTTON_LEFT && stack.size() > 1) {
             int bx = viewport.x() + 2;
             int by = viewport.y();
             if (mouseX >= bx && mouseX < bx + 20 && mouseY >= by && mouseY < by + HEADER_HEIGHT) {
