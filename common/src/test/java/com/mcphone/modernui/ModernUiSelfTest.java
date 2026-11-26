@@ -1,0 +1,555 @@
+package com.mcphone.modernui;
+
+import com.mcphone.modernui.api.compat.ExternalModernUiData;
+import com.mcphone.modernui.api.compat.ModernUiExternalBridge;
+import com.mcphone.modernui.api.compat.SystemAccentBridge;
+import com.mcphone.modernui.api.compat.SystemAccentData;
+import com.mcphone.modernui.api.component.AeroBottomNavBar;
+import com.mcphone.modernui.api.component.AeroButton;
+import com.mcphone.modernui.api.component.AeroCard;
+import com.mcphone.modernui.api.component.AeroChip;
+import com.mcphone.modernui.api.component.AeroChipGroup;
+import com.mcphone.modernui.api.component.AeroDropdown;
+import com.mcphone.modernui.api.component.AeroFab;
+import com.mcphone.modernui.api.component.AeroImage;
+import com.mcphone.modernui.api.component.AeroListTile;
+import com.mcphone.modernui.api.component.AeroSegmentedButton;
+import com.mcphone.modernui.api.component.AeroTextArea;
+import com.mcphone.modernui.api.component.AeroTextField;
+import com.mcphone.modernui.api.config.ModernUiConfigStore;
+import com.mcphone.modernui.api.config.ModernUiHostConfig;
+import com.mcphone.modernui.api.i18n.ModernI18n;
+import com.mcphone.modernui.api.input.ModernKeyCodes;
+import com.mcphone.modernui.api.motion.SmoothValue;
+import com.mcphone.modernui.api.overlay.AeroBottomSheet;
+import com.mcphone.modernui.api.overlay.AeroDialog;
+import com.mcphone.modernui.api.page.ModernPhonePage;
+import com.mcphone.modernui.api.page.ModernSubPage;
+import com.mcphone.modernui.api.render.AeroGraphics;
+import com.mcphone.modernui.api.theme.AeroPalette;
+import com.mcphone.modernui.api.theme.ModernUiTheme;
+import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
+import com.mcphone.modernui.api.widget.AbstractModernWidget;
+import com.mcphone.modernui.api.widget.AeroColumn;
+import com.mcphone.modernui.api.widget.AeroRow;
+import com.mcphone.modernui.api.widget.AeroScrollView;
+import com.mcphone.modernui.api.widget.AeroTabScaffold;
+import com.mcphone.modernui.api.widget.ModernWidget;
+import com.mcphone.modernui.client.host.QuickControlCenter;
+import com.november.mcphone.api.client.ui.IPhonePage;
+import com.november.mcphone.api.client.ui.PhoneViewport;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * 不依赖 Minecraft 客户端启动的核心逻辑自测
+ * （主题注册表、外链软联动、系统配色、持久化、动效、布局、模态覆层、页面转场与进阶输入）。
+ */
+public final class ModernUiSelfTest {
+
+    private static final int GLFW_KEY_BACKSPACE = 259;
+    private static final int GLFW_KEY_DELETE = 261;
+    private static final int GLFW_KEY_ENTER = 257;
+    private static final int GLFW_KEY_RIGHT = 262;
+    private static final int GLFW_KEY_LEFT = 263;
+    private static final int GLFW_KEY_UP = 265;
+    private static final int GLFW_KEY_HOME = 268;
+    private static final int GLFW_KEY_A = 65;
+    private static final int GLFW_KEY_C = 67;
+    private static final int GLFW_KEY_V = 86;
+    private static final int GLFW_KEY_X = 88;
+    private static final int GLFW_MOD_SHIFT = 0x1;
+    private static final int GLFW_MOD_CTRL = 0x2;
+
+    public static void main(String[] args) throws Exception {
+        Path tempConfig = Files.createTempFile("mcphonemodernui-test-", ".properties");
+        Files.deleteIfExists(tempConfig);
+        ModernUiConfigStore.setConfigPath(tempConfig);
+        try {
+            ModernUiHostConfig.reload();
+            testThemes();
+            testExternalModernUiBridge();
+            testSystemAccentBridge();
+            testConfigPersistence();
+            testSmoothValue();
+            testLayoutsAndScroll();
+            testNewComponents();
+            testAdvancedTextInputs();
+            testNestedFocusAndSdl263Keys();
+            testOverlaysAndPageTransitions();
+            testQuickControlCenter();
+            testI18nResources();
+            System.out.println("ModernUiSelfTest PASSED");
+        } finally {
+            Files.deleteIfExists(tempConfig);
+        }
+    }
+
+    private static void testThemes() {
+        ModernUiThemeRegistry.ensureInitialized();
+        assertTrue(ModernUiThemeRegistry.all().size() >= 6, "内置主题数量应不少于 6（5套 Material 3 + 1套怀旧 Aero）");
+        assertTrue(AeroPalette.PIXEL_COBALT.id().equals(ModernUiThemeRegistry.active().id()), "默认激活主题应为曜石蓝");
+        assertTrue(ModernUiThemeRegistry.active().isMaterialExpressive(), "默认主题应为 Material 3 Expressive 风格");
+        assertTrue(AeroPalette.GLACIER_LIGHT.isLightTheme(), "冰川白应识别为浅色主题");
+        assertTrue(!AeroPalette.PIXEL_COBALT.isLightTheme(), "Pixel 曜石蓝应识别为暗色主题");
+        assertTrue(AeroPalette.contrastText(0xFFFFFFFF) == 0xFF101824, "浅底应自动匹配深色高对比文字");
+        assertTrue(AeroPalette.contrastText(0xFF101824) == 0xFFF8FAFF, "深底应自动匹配浅色高对比文字");
+
+        String firstId = ModernUiThemeRegistry.active().id();
+        ModernUiTheme next = ModernUiThemeRegistry.cycleNext();
+        assertTrue(!firstId.equals(next.id()), "cycleNext 应切换到不同主题");
+
+        AeroPalette darkGraySeed = AeroPalette.fromMaterialSeed("test_gray", "灰黑种子", 0xFF303030, false);
+        assertTrue(AeroPalette.isLightColor(darkGraySeed.accentColor()),
+                "暗色模式下低亮度单色种子应自动提升为高可读明亮主色");
+
+        AeroPalette customPalette = AeroPalette.fromMaterialSeed("custom_coral", "自定义莫奈珊瑚", 0xFFFF6B6B, false);
+        assertTrue(ModernUiThemeRegistry.register(ModernUiTheme.of(customPalette)), "应允许下游注册新主题");
+        assertTrue(!ModernUiThemeRegistry.register(ModernUiTheme.of(customPalette)), "重复 ID 注册应返回 false");
+        assertTrue(ModernUiThemeRegistry.setActive("custom_coral"), "应允许切换到新注册主题");
+        assertTrue("custom_coral".equals(ModernUiThemeRegistry.active().id()), "激活主题应为 custom_coral");
+
+        int mid = AeroPalette.lerpArgb(0x00000000, 0xFFFFFFFF, 0.5f);
+        int alpha = (mid >>> 24) & 0xFF;
+        assertTrue(alpha >= 127 && alpha <= 128, "lerpArgb 中值 alpha 应接近 128");
+    }
+
+    private static void testExternalModernUiBridge() throws Exception {
+        Path mockDir = Files.createTempDirectory("modernui-mock-");
+        try {
+            Files.writeString(mockDir.resolve("client.toml"), """
+                    blurEffect = true
+                    blurRadius = 11
+                    roundedShapes = true
+                    borderColor = ["#FF33B5E5", "#FFAA66CC"]
+                    backgroundColor = "#E0141822"
+                    """);
+            Files.writeString(mockDir.resolve("text.toml"), """
+                    firstFontFamily = ["HarmonyOS Sans SC", "Microsoft YaHei"]
+                    """);
+            ModernUiExternalBridge.setConfigDirOverride(mockDir);
+            ExternalModernUiData data = ModernUiExternalBridge.refresh();
+            assertTrue(data.isLinked(), "应识别模拟 ModernUI 配置");
+            assertTrue("config".equals(data.source()), "来源应为 config");
+            assertTrue(data.blurRadius() == 11, "blurRadius 应为 11，实际 " + data.blurRadius());
+            assertTrue("#33B5E5".equals(data.accentHex()), "主色应提取为 #33B5E5，实际 " + data.accentHex());
+            assertTrue("HarmonyOS Sans SC".equals(data.primaryFontFamily()), "首选字体应为 HarmonyOS Sans SC");
+            assertTrue(ModernUiExternalBridge.applySyncedTheme(), "应能一键切换到 Modern UI 联动主题");
+            assertTrue(ModernUiExternalBridge.SYNCED_THEME_ID.equals(ModernUiThemeRegistry.active().id()),
+                    "当前主题应为 modernui_synced");
+        } finally {
+            ModernUiExternalBridge.setConfigDirOverride(null);
+            Files.deleteIfExists(mockDir.resolve("client.toml"));
+            Files.deleteIfExists(mockDir.resolve("text.toml"));
+            Files.deleteIfExists(mockDir);
+        }
+    }
+
+    private static void testSystemAccentBridge() {
+        Integer parsedAccent = SystemAccentBridge.parseWindowsDwmAccentAbgr(
+                "    AccentColor    REG_DWORD    0xffd47800\n");
+        assertTrue(parsedAccent != null && parsedAccent == 0xFF0078D4,
+                "Windows ABGR 转换应为 #0078D4，实际 " + parsedAccent);
+
+        Integer parsedColorization = SystemAccentBridge.parseWindowsDwmColorizationArgb(
+                "    ColorizationColor    REG_DWORD    0xc40078d4\n");
+        assertTrue(parsedColorization != null && parsedColorization == 0xFF0078D4,
+                "Windows ColorizationColor 应为 #0078D4");
+
+        assertTrue(Boolean.TRUE.equals(SystemAccentBridge.parseWindowsLightTheme(
+                "    AppsUseLightTheme    REG_DWORD    0x1\n")), "0x1 应识别为浅色模式");
+        assertTrue(Boolean.FALSE.equals(SystemAccentBridge.parseWindowsLightTheme(
+                "    AppsUseLightTheme    REG_DWORD    0x0\n")), "0x0 应识别为深色模式");
+
+        SystemAccentData mockSys = new SystemAccentData(true, "windows", 0xFF0078D4, true);
+        ModernUiTheme built = SystemAccentBridge.buildSystemTheme(mockSys);
+        assertTrue(SystemAccentBridge.SYSTEM_THEME_ID.equals(built.id()), "系统主题 ID 应为 system_accent");
+        assertTrue(built.palette().isLightTheme(), "浅色系统数据应生成浅色主题");
+
+        SystemAccentData live = SystemAccentBridge.refresh();
+        System.out.println("Live system accent: available=" + live.available()
+                + ", platform=" + live.platform()
+                + ", color=" + live.accentHex()
+                + ", mode=" + live.modeLabel());
+    }
+
+    private static void testConfigPersistence() {
+        assertTrue(ModernUiThemeRegistry.setActive(AeroPalette.MONET_SAGE.id()), "应能切换到莫奈鼠尾草主题");
+        ModernUiHostConfig.setHostAeroEnabled(false);
+        ModernUiHostConfig.setHostScreenSheenEnabled(false);
+        ModernUiHostConfig.setBackdropBlurEnabled(false);
+        ModernUiHostConfig.setSurfaceOpacity(0.55f);
+        ModernUiHostConfig.setCornerRadius(11);
+
+        ModernUiThemeRegistry.applyPersistedTheme(AeroPalette.PIXEL_COBALT.id());
+        ModernUiHostConfig.reload();
+
+        assertTrue(AeroPalette.MONET_SAGE.id().equals(ModernUiThemeRegistry.active().id()), "重启后应恢复已保存主题");
+        assertTrue(!ModernUiHostConfig.isHostAeroEnabled(), "重启后应恢复 hostAeroEnabled=false");
+        assertTrue(!ModernUiHostConfig.isHostScreenSheenEnabled(), "重启后应恢复 hostScreenSheenEnabled=false");
+        assertTrue(!ModernUiHostConfig.isBackdropBlurEnabled(), "重启后应恢复 backdropBlurEnabled=false");
+        assertTrue(Math.abs(ModernUiHostConfig.getSurfaceOpacity() - 0.55f) < 0.02f, "重启后应恢复 surfaceOpacity=0.55");
+        assertTrue(ModernUiHostConfig.getCornerRadius() == 11, "重启后应恢复 cornerRadius=11");
+    }
+
+    private static void testSmoothValue() {
+        SmoothValue sv = new SmoothValue(0f, 12f);
+        sv.setTarget(1f);
+        for (int i = 0; i < 60; i++) {
+            sv.update(0.016f);
+        }
+        assertTrue(sv.value() > 0.99f, "SmoothValue 应平滑收敛到目标值");
+    }
+
+    private static void testLayoutsAndScroll() {
+        AeroColumn col = new AeroColumn().padding(4).gap(2);
+        StubWidget a = col.add(new StubWidget(20));
+        StubWidget b = col.add(new StubWidget(30));
+        AeroRow row = col.add(new AeroRow().gap(4));
+        StubWidget r1 = row.add(new StubWidget(16));
+        StubWidget r2 = row.add(new StubWidget(16));
+
+        int prefH = col.preferredHeight(100);
+        assertTrue(prefH == 78, "Column preferredHeight 期望 78，实际 " + prefH);
+
+        col.layout(10, 20, 100, prefH);
+        assertTrue(a.x() == 14 && a.y() == 24 && a.width() == 92 && a.height() == 20, "子项 A 布局错误");
+        assertTrue(b.y() == 46 && b.height() == 30, "子项 B 布局错误");
+        assertTrue(r1.x() == 14 && r1.width() == 44 && r2.x() == 62 && r2.width() == 44, "Row 均分布局错误");
+
+        AeroScrollView scroll = new AeroScrollView(col);
+        scroll.layout(0, 0, 100, 40);
+        assertTrue(scroll.maxScroll() == 38, "ScrollView maxScroll 期望 38，实际 " + scroll.maxScroll());
+        scroll.scrollTo(999f);
+        assertTrue(scroll.maxScroll() == 38, "ScrollView 应限制最大滚动范围");
+    }
+
+    private static void testNewComponents() {
+        // BottomNavBar & TabScaffold
+        AeroTabScaffold scaffold = new AeroTabScaffold();
+        StubWidget pageA = new StubWidget(40);
+        StubWidget pageB = new StubWidget(40);
+        scaffold.addTab("a", "A", "主页", pageA);
+        scaffold.addTab("b", "B", "设置", pageB);
+        scaffold.layout(0, 0, 120, 160);
+        assertTrue(scaffold.selectedIndex() == 0 && scaffold.activePage() == pageA, "TabScaffold 默认应选中第 0 页");
+        AeroBottomNavBar nav = scaffold.navBar();
+        nav.mouseClicked(nav.x() + nav.width() - 10, nav.y() + 5, IPhonePage.BUTTON_LEFT);
+        assertTrue(scaffold.selectedIndex() == 1 && scaffold.activePage() == pageB, "点击右侧 Tab 应切换到第 1 页");
+
+        // SegmentedButton
+        AtomicInteger segPicked = new AtomicInteger(-1);
+        AeroSegmentedButton seg = new AeroSegmentedButton(List.of("全部", "常用", "收藏"), 0, segPicked::set);
+        seg.layout(0, 0, 120, 18);
+        seg.mouseClicked(100, 9, IPhonePage.BUTTON_LEFT);
+        assertTrue(seg.selectedIndex() == 2 && segPicked.get() == 2, "SegmentedButton 点击第 3 段应选中索引 2");
+
+        // ChipGroup 单选与自动换行
+        AeroChipGroup group = new AeroChipGroup().singleSelection(true);
+        AeroChip c1 = group.addChip("Material 3", true);
+        AeroChip c2 = group.addChip("毛玻璃模糊", false);
+        AeroChip c3 = group.addChip("莫奈配色", false);
+        int groupH = group.preferredHeight(90);
+        assertTrue(groupH >= 36, "窄宽下 ChipGroup 应自动换行，期望高度 >= 36，实际 " + groupH);
+        group.layout(0, 0, 90, groupH);
+        c2.mouseClicked(c2.x() + 4, c2.y() + 4, IPhonePage.BUTTON_LEFT);
+        assertTrue(!c1.isSelected() && c2.isSelected() && !c3.isSelected(), "单选模式 ChipGroup 应自动取消先前选中项");
+
+        // Dropdown (无宿主时点击循环切换)
+        AeroDropdown dropdown = new AeroDropdown("模式", List.of("流畅", "节能", "极速"), 0);
+        dropdown.layout(0, 0, 120, 20);
+        dropdown.mouseClicked(60, 10, IPhonePage.BUTTON_LEFT);
+        assertTrue(dropdown.selectedIndex() == 1 && "节能".equals(dropdown.selectedValue()), "Dropdown 点击应切换到下一项");
+
+        // ListTile & FAB & Image
+        AtomicBoolean tileClicked = new AtomicBoolean();
+        AeroListTile tile = new AeroListTile("外观设置").subtitle("管理主题").onClick(() -> tileClicked.set(true));
+        tile.layout(0, 0, 120, tile.preferredHeight(120));
+        tile.mouseClicked(20, 10, IPhonePage.BUTTON_LEFT);
+        tile.mouseReleased(20, 10, IPhonePage.BUTTON_LEFT);
+        assertTrue(tileClicked.get(), "ListTile 点击应触发回调");
+
+        AtomicBoolean fabClicked = new AtomicBoolean();
+        AeroFab fab = new AeroFab("+", "新建", () -> fabClicked.set(true));
+        fab.layout(80, 100, fab.preferredWidth(), fab.preferredHeight(100));
+        fab.mouseClicked(90, 110, IPhonePage.BUTTON_LEFT);
+        fab.mouseReleased(90, 110, IPhonePage.BUTTON_LEFT);
+        assertTrue(fabClicked.get(), "AeroFab 点击应触发回调");
+
+        AtomicBoolean imgClicked = new AtomicBoolean();
+        AeroImage avatar = AeroImage.ofAvatar("MC", 0xFF4C8DFF).size(24).onClick(() -> imgClicked.set(true));
+        avatar.layout(0, 0, 24, 24);
+        avatar.mouseClicked(12, 12, IPhonePage.BUTTON_LEFT);
+        assertTrue(imgClicked.get(), "AeroImage 点击应触发回调");
+    }
+
+    private static void testAdvancedTextInputs() {
+        AeroTextField field = new AeroTextField("输入").clearable(true);
+        field.layout(0, 0, 120, 18);
+        field.onFocusChanged(true);
+        field.setText("Hello");
+        // 光标左移并插入
+        field.keyPressed(GLFW_KEY_LEFT, 0, 0);
+        field.charTyped('!', 0);
+        assertTrue("Hell!o".equals(field.text()), "光标中间插入失败，实际: " + field.text());
+
+        // Ctrl+A 全选 + Ctrl+C 复制 + Backspace 删除 + Ctrl+V 粘贴
+        field.keyPressed(GLFW_KEY_A, 0, GLFW_MOD_CTRL);
+        assertTrue("Hell!o".equals(field.selectedText()), "Ctrl+A 应全选文本");
+        field.keyPressed(GLFW_KEY_C, 0, GLFW_MOD_CTRL);
+        field.keyPressed(GLFW_KEY_BACKSPACE, 0, 0);
+        assertTrue(field.text().isEmpty(), "退格应清空选中文本");
+        field.keyPressed(GLFW_KEY_V, 0, GLFW_MOD_CTRL);
+        assertTrue("Hell!o".equals(field.text()), "Ctrl+V 应粘贴剪贴板文本，实际: " + field.text());
+
+        // Shift+Left 选区 + Delete
+        field.keyPressed(GLFW_KEY_LEFT, 0, GLFW_MOD_SHIFT);
+        field.keyPressed(GLFW_KEY_DELETE, 0, 0);
+        assertTrue("Hell!".equals(field.text()), "Shift+Left + Delete 应删除末尾字符，实际: " + field.text());
+
+        // 点击右侧清除按钮
+        field.mouseClicked(field.x() + field.width() - 5, 9, IPhonePage.BUTTON_LEFT);
+        assertTrue(field.text().isEmpty(), "点击清除按钮应清空文本");
+
+        // 密码模式禁止 Ctrl+C 复制明文
+        AeroTextField pwd = new AeroTextField("密码").password(true);
+        pwd.onFocusChanged(true);
+        pwd.setText("secret123");
+        pwd.keyPressed(GLFW_KEY_A, 0, GLFW_MOD_CTRL);
+        pwd.keyPressed(GLFW_KEY_C, 0, GLFW_MOD_CTRL);
+        // 剪贴板应仍保持旧值 "Hell!o" 而非 "secret123"
+        field.keyPressed(GLFW_KEY_V, 0, GLFW_MOD_CTRL);
+        assertTrue("Hell!o".equals(field.text()), "密码模式不应允许 Ctrl+C 复制明文");
+
+        // 多行 TextArea 测试
+        AeroTextArea area = new AeroTextArea("备注").maxLength(100);
+        area.onFocusChanged(true);
+        area.setText("Line1");
+        area.keyPressed(GLFW_KEY_ENTER, 0, 0);
+        area.charTyped('A', 0);
+        area.charTyped('B', 0);
+        assertTrue("Line1\nAB".equals(area.text()), "TextArea Enter 换行失败，实际: " + area.text());
+        area.keyPressed(GLFW_KEY_UP, 0, 0);
+        area.keyPressed(GLFW_KEY_HOME, 0, 0);
+        area.charTyped('#', 0);
+        assertTrue("#Line1\nAB".equals(area.text()), "TextArea 上移+Home 插入失败，实际: " + area.text());
+        area.keyPressed(GLFW_KEY_A, 0, GLFW_MOD_CTRL);
+        area.keyPressed(GLFW_KEY_X, 0, GLFW_MOD_CTRL);
+        assertTrue(area.text().isEmpty(), "TextArea Ctrl+X 剪切应清空内容");
+        area.keyPressed(GLFW_KEY_V, 0, GLFW_MOD_CTRL);
+        assertTrue("#Line1\nAB".equals(area.text()), "TextArea Ctrl+V 粘贴应还原多行内容");
+    }
+
+    private static void testNestedFocusAndSdl263Keys() {
+        // 完整模拟 ModernUiShowcasePage 嵌套树：ModernPhonePage -> AeroTabScaffold -> AeroScrollView -> AeroColumn -> AeroCard -> TextField / TextArea
+        AeroColumn tabCol = new AeroColumn().padding(2).gap(6);
+        AeroCard card1 = tabCol.add(new AeroCard());
+        AeroTextField field = card1.add(new AeroTextField("输入"));
+        field.setText("Hi");
+        AeroButton dummyBtn = card1.add(new AeroButton("按钮", () -> {}));
+
+        AeroCard card2 = tabCol.add(new AeroCard());
+        AeroTextArea area = card2.add(new AeroTextArea("多行").height(48));
+        area.setText("A");
+
+        AeroTabScaffold scaffold = new AeroTabScaffold();
+        scaffold.addTab("in", "✎", "输入", new AeroScrollView(tabCol));
+
+        ModernPhonePage page = new ModernPhonePage(simplePage("测试", scaffold));
+        page.onResize(new PhoneViewport(0, 0, 140, 220, 1.0));
+
+        assertTrue(!page.capturesKeyboard(), "未点击输入框前 capturesKeyboard 应为 false");
+
+        // 1. 通过顶层 page.mouseClicked 点击嵌套在 Card 里的单行输入框末尾
+        assertTrue(page.mouseClicked(field.x() + 60, field.y() + 6, IPhonePage.BUTTON_LEFT),
+                "点击嵌套 AeroTextField 应消费鼠标事件");
+        assertTrue(page.capturesKeyboard(), "点击嵌套 AeroTextField 后 capturesKeyboard 应为 true");
+
+        // 2. 输入字符（含中文）
+        assertTrue(page.charTyped('!', 0), "聚焦时 charTyped 应送达嵌套 AeroTextField");
+        assertTrue(page.charTyped('中', 0), "聚焦时中文 charTyped 应送达嵌套 AeroTextField");
+        assertTrue("Hi!中".equals(field.text()), "嵌套输入框输入失败，实际: " + field.text());
+
+        // 3. 模拟 MC 26.3 SDL3 键码：Backspace=(keycode=8, scancode=42)
+        assertTrue(page.keyPressed(8, 42, 0), "MC 26.3 SDL3 Backspace 应被消费");
+        assertTrue("Hi!".equals(field.text()), "SDL3 Backspace 应删除最后一个字符，实际: " + field.text());
+
+        // 4. 模拟 MC 26.3 SDL3 Right Shift (mod=2) + Left Arrow=(1073741904, 80) + Delete=(127, 76)
+        assertTrue(!ModernKeyCodes.isCtrlOrCmdDown(97, 4, 2), "SDL3 Right Shift (mod=2) 不应误判为 Ctrl");
+        assertTrue(page.keyPressed(1073741904, 80, 2), "SDL3 RightShift+Left 应被消费");
+        assertTrue("!".equals(field.selectedText()), "SDL3 RightShift+Left 应选中末尾感叹号，实际: " + field.selectedText());
+        assertTrue(page.keyPressed(127, 76, 0), "SDL3 Delete 应被消费");
+        assertTrue("Hi".equals(field.text()), "SDL3 Delete 应删除选中字符，实际: " + field.text());
+
+        // 5. 模拟 MC 26.3 SDL3 Ctrl+A / Ctrl+C / Backspace / Ctrl+V (Left Ctrl mod=64)
+        assertTrue(page.keyPressed(97, 4, 64), "SDL3 Ctrl+A 应被消费");
+        assertTrue("Hi".equals(field.selectedText()), "SDL3 Ctrl+A 应全选");
+        assertTrue(page.keyPressed(99, 6, 64), "SDL3 Ctrl+C 应被消费");
+        assertTrue(page.keyPressed(8, 42, 0), "SDL3 Backspace 应清空全选文本");
+        assertTrue(field.text().isEmpty(), "清空后应为空");
+        assertTrue(page.keyPressed(118, 25, 64), "SDL3 Ctrl+V 应粘贴");
+        assertTrue("Hi".equals(field.text()), "SDL3 Ctrl+V 应恢复 Hi，实际: " + field.text());
+
+        // 6. 切换到第二个 Card 的 AeroTextArea（前一个输入框应失焦）
+        assertTrue(page.mouseClicked(area.x() + 6, area.y() + 6, IPhonePage.BUTTON_LEFT),
+                "点击第二个卡片内的 AeroTextArea 应消费点击");
+        assertTrue(page.capturesKeyboard(), "聚焦 AeroTextArea 时 capturesKeyboard 应为 true");
+        assertTrue(!field.capturesKeyboard(), "切换焦点后旧 AeroTextField 应失焦");
+        assertTrue(page.keyPressed(13, 40, 0), "SDL3 Enter 应换行");
+        assertTrue(page.charTyped('B', 0), "TextArea 应接收字符");
+        assertTrue("A\nB".equals(area.text()), "TextArea SDL3 换行输入失败，实际: " + area.text());
+        assertTrue(page.keyPressed(8, 42, 0), "TextArea SDL3 Backspace 应删除 B");
+        assertTrue("A\n".equals(area.text()), "TextArea SDL3 Backspace 失败，实际: " + area.text());
+
+        // 7. 点击普通按钮后应失焦，不再抢占背包键
+        page.mouseClicked(dummyBtn.x() + 6, dummyBtn.y() + 6, IPhonePage.BUTTON_LEFT);
+        assertTrue(!page.capturesKeyboard(), "点击普通按钮后 capturesKeyboard 应恢复为 false");
+    }
+
+    private static void testOverlaysAndPageTransitions() {
+        ModernSubPage p1 = simplePage("主页", new StubWidget(50));
+        ModernSubPage p2 = simplePage("详情", new StubWidget(50));
+        ModernPhonePage page = new ModernPhonePage(p1);
+        page.onResize(new PhoneViewport(0, 0, 140, 220, 1.0));
+
+        // 压栈触发平滑转场
+        page.push(p2);
+        assertTrue(page.stackDepth() == 2 && page.isTransitioning(), "push 后应进入转场动画状态");
+        page.stepTransition(0.30f);
+        assertTrue(!page.isTransitioning(), "转场动画推进 0.30s 后应完成");
+
+        // 弹出 Dialog 时，onBack() 应优先关闭 Dialog 而不是 pop 页面
+        AtomicBoolean dismissed = new AtomicBoolean();
+        AeroDialog dialog = new AeroDialog("确认").message("测试弹窗").onDismiss(() -> dismissed.set(true));
+        page.showDialog(dialog);
+        assertTrue(page.hasOverlay(), "showDialog 后 hasOverlay 应为 true");
+        assertTrue(page.onBack(), "存在弹窗时 onBack 应被消费");
+        assertTrue(dismissed.get() && dialog.isDismissing(), "onBack 应触发弹窗关闭");
+        assertTrue(page.stackDepth() == 2, "关闭弹窗时不应误 pop 子页面");
+        for (int i = 0; i < 60; i++) dialog.stepAnimation(0.016f);
+        assertTrue(dialog.isFinished(), "Dialog 退场动画完成后 isFinished 应为 true");
+
+        // BottomSheet 测试（点击遮罩区域关闭）
+        AeroBottomSheet sheet = new AeroBottomSheet("操作").addAction("选项1", () -> {});
+        page.showBottomSheet(sheet);
+        for (int i = 0; i < 30; i++) sheet.stepAnimation(0.016f);
+        // 点击顶部遮罩区域（y=5 在抽屉上方）
+        sheet.mouseClicked(70, 5, IPhonePage.BUTTON_LEFT);
+        assertTrue(sheet.isDismissing(), "点击 BottomSheet 遮罩区域应关闭抽屉");
+        for (int i = 0; i < 60; i++) sheet.stepAnimation(0.016f);
+        assertTrue(sheet.isFinished(), "BottomSheet 退场动画完成后 isFinished 应为 true");
+
+        // 无覆层时 onBack() 执行 pop 并触发返程转场
+        assertTrue(page.onBack(), "无覆层时 onBack 应 pop 子页面");
+        assertTrue(page.stackDepth() == 1 && page.isTransitioning(), "pop 后应回到深度 1 并触发退场动画");
+        page.stepTransition(0.30f);
+        assertTrue(!page.isTransitioning(), "pop 动画完成后 isTransitioning 应为 false");
+    }
+
+    private static void testQuickControlCenter() {
+        QuickControlCenter qc = new QuickControlCenter();
+        qc.updateBounds(10, 20, 120, 200);
+        assertTrue(!qc.isActive() && !qc.isOpen(), "初始状态下快捷控制中心应关闭");
+
+        // 1. 点击状态栏并松手（轻点打开）
+        assertTrue(qc.mouseClicked(60, 24, 0, null), "点击状态栏应被快捷控制中心拦截");
+        assertTrue(qc.isPulling(), "按下状态栏后应进入下拉手势态");
+        assertTrue(qc.mouseReleased(60, 24, 0), "松手应消费事件");
+        assertTrue(qc.isOpen(), "轻点状态栏后应打开快捷控制中心");
+        for (int i = 0; i < 60; i++) qc.stepAnimation(0.016f);
+        qc.updateBounds(10, 20, 120, 200);
+        assertTrue(qc.openProgress() > 0.98f, "展开动画应收敛到 1.0");
+
+        // 2. 点击 2x2 磁贴：切主题、切毛玻璃、切光晕
+        String beforeTheme = ModernUiThemeRegistry.active().id();
+        qc.mouseClicked(qc.tileCenterX(0), qc.tileCenterY(0), 0, null);
+        assertTrue(!beforeTheme.equals(ModernUiThemeRegistry.active().id()), "点击主题磁贴应切换莫奈配色");
+
+        boolean beforeBlur = ModernUiHostConfig.isBackdropBlurEnabled();
+        qc.mouseClicked(qc.tileCenterX(1), qc.tileCenterY(1), 0, null);
+        assertTrue(ModernUiHostConfig.isBackdropBlurEnabled() != beforeBlur, "点击毛玻璃磁贴应切换模糊开关");
+
+        boolean beforeSheen = ModernUiHostConfig.isHostScreenSheenEnabled();
+        qc.mouseClicked(qc.tileCenterX(2), qc.tileCenterY(2), 0, null);
+        assertTrue(ModernUiHostConfig.isHostScreenSheenEnabled() != beforeSheen, "点击光晕磁贴应切换光晕开关");
+
+        // 3. 拖动实体度与圆角滑块
+        qc.mouseClicked(qc.sliderLeftX(0) + qc.sliderWidth(0) / 2.0, qc.sliderCenterY(0), 0, null);
+        qc.mouseDragged(qc.sliderLeftX(0) + qc.sliderWidth(0), qc.sliderCenterY(0), 0);
+        qc.mouseReleased(qc.sliderLeftX(0) + qc.sliderWidth(0), qc.sliderCenterY(0), 0);
+        assertTrue(ModernUiHostConfig.getSurfaceOpacity() >= 0.98f, "拖动实体度滑块到最右应接近 1.0");
+
+        qc.mouseClicked(qc.sliderLeftX(1) + qc.sliderWidth(1) / 2.0, qc.sliderCenterY(1), 0, null);
+        qc.mouseReleased(qc.sliderLeftX(1) + qc.sliderWidth(1) / 2.0, qc.sliderCenterY(1), 0);
+        assertTrue(ModernUiHostConfig.getCornerRadius() >= 5 && ModernUiHostConfig.getCornerRadius() <= 7,
+                "点击圆角滑块中点应约为 6px，实际 " + ModernUiHostConfig.getCornerRadius());
+
+        // 4. 点击设置齿轮应关闭控制中心并回调打开完整设置页
+        AtomicBoolean openedSettings = new AtomicBoolean();
+        qc.mouseClicked(qc.gearCenterX(), qc.gearCenterY(), 0, () -> openedSettings.set(true));
+        assertTrue(openedSettings.get() && !qc.isOpen(), "点击齿轮应触发打开完整设置页并收起控制中心");
+
+        // 5. 重新下拉并按 SDL3 ESC (27, 41) 关闭
+        qc.mouseClicked(60, 24, 0, null);
+        qc.mouseDragged(60, 120, 0);
+        qc.mouseReleased(60, 120, 0);
+        assertTrue(qc.isOpen(), "从状态栏下拉并松手应展开控制中心");
+        assertTrue(qc.keyPressed(27, 41), "SDL3 ESC 应关闭控制中心");
+        assertTrue(!qc.isOpen(), "按 ESC 后控制中心应关闭");
+    }
+
+    private static void testI18nResources() throws Exception {
+        assertTrue("Hello 42".equals(ModernI18n.tr("nonexistent.key", "Hello %s", 42)),
+                "ModernI18n 无头环境应安全回退格式化默认文案");
+
+        java.util.Map<String, String> zh = loadLangJson("assets/mcphonemodernui/lang/zh_cn.json");
+        java.util.Map<String, String> en = loadLangJson("assets/mcphonemodernui/lang/en_us.json");
+        assertTrue(zh.size() >= 80, "zh_cn.json 应包含完整本地化键，实际 " + zh.size());
+        assertTrue(zh.keySet().equals(en.keySet()),
+                "zh_cn.json 与 en_us.json 键集合必须完全一致");
+        for (String key : zh.keySet()) {
+            String zv = zh.get(key);
+            String ev = en.get(key);
+            assertTrue(zv != null && !zv.isBlank(), "zh_cn.json 存在空值键: " + key);
+            assertTrue(ev != null && !ev.isBlank(), "en_us.json 存在空值键: " + key);
+        }
+    }
+
+    private static java.util.Map<String, String> loadLangJson(String resourcePath) throws Exception {
+        try (var in = ModernUiSelfTest.class.getClassLoader().getResourceAsStream(resourcePath)) {
+            assertTrue(in != null, "缺少语言文件资源: " + resourcePath);
+            String json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            java.util.Map<String, String> map = new java.util.LinkedHashMap<>();
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("\"([^\"]+)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
+                    .matcher(json);
+            while (m.find()) {
+                String prev = map.put(m.group(1), m.group(2));
+                assertTrue(prev == null, "语言文件存在重复键 " + m.group(1) + ": " + resourcePath);
+            }
+            return map;
+        }
+    }
+
+    private static ModernSubPage simplePage(String title, ModernWidget root) {
+        return new ModernSubPage() {
+            @Override public String title() { return title; }
+            @Override public ModernWidget rootWidget() { return root; }
+        };
+    }
+
+    private static void assertTrue(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static final class StubWidget extends AbstractModernWidget {
+        private final int prefH;
+        StubWidget(int prefH) { this.prefH = prefH; }
+        @Override public int preferredHeight(int availableWidth) { return prefH; }
+        @Override public void render(AeroGraphics g) {}
+    }
+}

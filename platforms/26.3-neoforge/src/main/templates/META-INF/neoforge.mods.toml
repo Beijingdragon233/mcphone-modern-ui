@@ -1,0 +1,45 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+logoFile="logo.png"
+authors="${mod_authors}"
+description='''
+MCphone 现代化UI 前置组件库（Material 3 Expressive 高清 SDF 渲染 + Modern UI 软联动）。
+在不修改 MCphone 本体的前提下，接管主程序手机外壳、系统栏、顶部下拉快捷控制中心、通知卡片与文件夹面板，为附属及多级子附属提供统一 UI 组件库与主题扩展。
+'''
+
+[[mixins]]
+config = "mcphonemodernui.mixins.json"
+
+[[dependencies.${mod_id}]]
+modId="mcphone"
+type="required"
+versionRange="[${mcphone_min_version},)"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.${mod_id}]]
+modId="modernui"
+type="optional"
+versionRange="*"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.${mod_id}]]
+modId="neoforge"
+type="required"
+versionRange="${neo_version_range}"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="minecraft"
+type="required"
+versionRange="${minecraft_version_range}"
+ordering="NONE"
+side="BOTH"

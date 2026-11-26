@@ -1,0 +1,128 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.147'
+}
+
+def repoRoot = file('../..')
+def repoPropsFile = new File(repoRoot, 'gradle.properties')
+if (!repoPropsFile.exists()) {
+    throw new GradleException("找不到 ${repoPropsFile.canonicalPath}")
+}
+
+def repoProps = new Properties()
+repoPropsFile.withReader('UTF-8') { repoProps.load(it) }
+['mod_id', 'mod_name', 'mod_license', 'mod_group_id', 'mod_version', 'mod_authors', 'mcphone_version', 'mcphone_min_version'].each { k ->
+    if (!repoProps.containsKey(k)) throw new GradleException("工程根 gradle.properties 缺 ${k}")
+    ext[k] = repoProps.getProperty(k)
+}
+
+version = mod_version
+group = mod_group_id
+base { archivesName = "mcphone-modern-ui-${minecraft_version}-neoforge" }
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+    withSourcesJar()
+}
+
+neoForge {
+    version = project.neo_version
+
+    runs {
+        client { client() }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        "${mod_id}" { sourceSet(sourceSets.main) }
+    }
+}
+
+sourceSets.main {
+    java.srcDir '../../common/src/main/java'
+    resources.srcDir '../../common/src/main/resources'
+}
+
+sourceSets.test {
+    java.srcDir '../../common/src/test/java'
+}
+
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+repositories {
+    mavenCentral()
+}
+
+def mcphoneJar = file("libs/mcphone-${mcphone_version}-26.3-neoforge.jar")
+if (!mcphoneJar.exists()) {
+    throw new GradleException("缺 ${mcphoneJar.name}，请放到 ${mcphoneJar.parent}")
+}
+
+dependencies {
+    compileOnly files(mcphoneJar)
+    localRuntime files(mcphoneJar)
+    testImplementation files(mcphoneJar)
+}
+
+var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    filteringCharset = 'UTF-8'
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            neo_version_range      : neo_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mcphone_version        : mcphone_version,
+            mcphone_min_version    : mcphone_min_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+var modernUiSelfTest = tasks.register('modernUiSelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs core theme, motion, and layout self-tests without launching Minecraft.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.mcphone.modernui.ModernUiSelfTest'
+}
+
+tasks.named('check') {
+    dependsOn modernUiSelfTest
+}
+
+tasks.named('test') {
+    enabled = false
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            artifactId = "mcphone-modern-ui-${minecraft_version}-neoforge"
+        }
+    }
+}

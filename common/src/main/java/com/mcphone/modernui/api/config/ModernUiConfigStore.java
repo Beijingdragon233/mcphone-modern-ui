@@ -1,0 +1,142 @@
+package com.mcphone.modernui.api.config;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Properties;
+
+/**
+ * 客户端配置持久化存储（UTF-8 Properties，原子写入防损坏，零额外依赖）。
+ *
+ * <p>默认保存在游戏目录的 {@code config/mcphonemodernui-client.properties}。</p>
+ */
+public final class ModernUiConfigStore {
+
+    private static final String KEY_THEME_ID = "themeId";
+    private static final String KEY_HOST_AERO = "hostAeroEnabled";
+    private static final String KEY_SCREEN_SHEEN = "hostScreenSheenEnabled";
+    private static final String KEY_BACKDROP_BLUR = "backdropBlurEnabled";
+    private static final String KEY_SURFACE_OPACITY = "surfaceOpacity";
+    private static final String KEY_CORNER_RADIUS = "cornerRadius";
+
+    private static volatile Path configPath = Path.of("config", "mcphonemodernui-client.properties");
+
+    private ModernUiConfigStore() {}
+
+    public record Snapshot(
+            String themeId,
+            boolean hostAeroEnabled,
+            boolean hostScreenSheenEnabled,
+            boolean backdropBlurEnabled,
+            float surfaceOpacity,
+            int cornerRadius
+    ) {
+        public static final Snapshot DEFAULTS = new Snapshot("m3_pixel_cobalt", true, true, true, 0.72f, 7);
+
+        public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled, boolean backdropBlurEnabled) {
+            this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
+                    DEFAULTS.surfaceOpacity(), DEFAULTS.cornerRadius());
+        }
+    }
+
+    /** 仅用于测试或特殊环境重定向配置文件路径。 */
+    public static void setConfigPath(Path path) {
+        if (path != null) {
+            configPath = path;
+        }
+    }
+
+    public static Path configPath() {
+        return configPath;
+    }
+
+    public static Snapshot load() {
+        Path path = configPath;
+        if (!Files.isRegularFile(path)) {
+            return Snapshot.DEFAULTS;
+        }
+        Properties props = new Properties();
+        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            props.load(reader);
+        } catch (IOException ignored) {
+            return Snapshot.DEFAULTS;
+        }
+        String themeId = props.getProperty(KEY_THEME_ID, Snapshot.DEFAULTS.themeId()).trim();
+        if (themeId.isEmpty()) themeId = Snapshot.DEFAULTS.themeId();
+        boolean hostAero = parseBoolean(props.getProperty(KEY_HOST_AERO), Snapshot.DEFAULTS.hostAeroEnabled());
+        boolean sheen = parseBoolean(props.getProperty(KEY_SCREEN_SHEEN), Snapshot.DEFAULTS.hostScreenSheenEnabled());
+        boolean blur = parseBoolean(props.getProperty(KEY_BACKDROP_BLUR), Snapshot.DEFAULTS.backdropBlurEnabled());
+        float opacity = clampFloat(parseFloat(props.getProperty(KEY_SURFACE_OPACITY), Snapshot.DEFAULTS.surfaceOpacity()), 0.35f, 1.0f);
+        int radius = clampInt(parseInt(props.getProperty(KEY_CORNER_RADIUS), Snapshot.DEFAULTS.cornerRadius()), 0, 12);
+        return new Snapshot(themeId, hostAero, sheen, blur, opacity, radius);
+    }
+
+    public static void save(Snapshot snapshot) {
+        if (snapshot == null) return;
+        Path path = configPath;
+        Properties props = new Properties();
+        props.setProperty(KEY_THEME_ID, snapshot.themeId());
+        props.setProperty(KEY_HOST_AERO, Boolean.toString(snapshot.hostAeroEnabled()));
+        props.setProperty(KEY_SCREEN_SHEEN, Boolean.toString(snapshot.hostScreenSheenEnabled()));
+        props.setProperty(KEY_BACKDROP_BLUR, Boolean.toString(snapshot.backdropBlurEnabled()));
+        props.setProperty(KEY_SURFACE_OPACITY, String.format(java.util.Locale.ROOT, "%.2f", snapshot.surfaceOpacity()));
+        props.setProperty(KEY_CORNER_RADIUS, Integer.toString(snapshot.cornerRadius()));
+
+        try {
+            Path parent = path.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
+            try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+                props.store(writer, "MCphone Modern UI Client Config");
+            }
+            try {
+                Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException atomicUnsupported) {
+                Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException ignored) {
+            // 只读目录或磁盘异常时静默降级，不打断游戏 UI
+        }
+    }
+
+    private static boolean parseBoolean(String value, boolean fallback) {
+        if (value == null) return fallback;
+        String trimmed = value.trim();
+        if ("true".equalsIgnoreCase(trimmed)) return true;
+        if ("false".equalsIgnoreCase(trimmed)) return false;
+        return fallback;
+    }
+
+    private static float parseFloat(String value, float fallback) {
+        if (value == null) return fallback;
+        try {
+            float v = Float.parseFloat(value.trim());
+            return Float.isFinite(v) ? v : fallback;
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static int parseInt(String value, int fallback) {
+        if (value == null) return fallback;
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static float clampFloat(float v, float min, float max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
+    private static int clampInt(int v, int min, int max) {
+        return Math.max(min, Math.min(max, v));
+    }
+}
