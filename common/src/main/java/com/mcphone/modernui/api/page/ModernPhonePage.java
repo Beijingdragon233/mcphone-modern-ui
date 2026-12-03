@@ -428,7 +428,9 @@ public class ModernPhonePage implements IPhonePage {
         int fw = Math.min(viewport.width() - 16, fab.preferredWidth());
         int fh = fab.preferredHeight(fw);
         ModernSubPage current = stack.peek();
-        boolean hasBottomNav = current != null && current.rootWidget() instanceof AeroTabScaffold;
+        boolean hasBottomNav = current != null
+                && current.rootWidget() instanceof AeroTabScaffold scaffold
+                && !scaffold.isUsingRail();
         int bottomReserve = hasBottomNav ? 36 : 8;
         int fx = viewport.x() + viewport.width() - fw - 8;
         int fy = viewport.y() + viewport.height() - fh - bottomReserve;

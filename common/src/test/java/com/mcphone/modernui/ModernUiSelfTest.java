@@ -2,6 +2,7 @@ package com.mcphone.modernui;
 
 import com.november.mcphone.api.client.ui.IPhonePage;
 import com.mcphone.modernui.api.compat.ExternalModernUiData;
+import com.mcphone.modernui.api.compat.ImBlockerBridge;
 import com.mcphone.modernui.api.compat.ModernUiExternalBridge;
 import com.mcphone.modernui.api.compat.SystemAccentBridge;
 import com.mcphone.modernui.api.compat.SystemAccentData;
@@ -21,6 +22,7 @@ import com.mcphone.modernui.api.config.ModernUiConfigStore;
 import com.mcphone.modernui.api.config.ModernUiHostConfig;
 import com.mcphone.modernui.api.i18n.ModernI18n;
 import com.mcphone.modernui.api.input.ModernKeyCodes;
+import com.mcphone.modernui.api.input.ModernTextInputBridge;
 import com.mcphone.modernui.api.motion.SmoothValue;
 import com.mcphone.modernui.api.overlay.AeroBottomSheet;
 import com.mcphone.modernui.api.overlay.AeroDialog;
@@ -32,8 +34,10 @@ import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
 import com.mcphone.modernui.api.widget.AeroColumn;
+import com.mcphone.modernui.api.widget.AeroResponsiveLayout;
 import com.mcphone.modernui.api.widget.AeroRow;
 import com.mcphone.modernui.api.widget.AeroScrollView;
+import com.mcphone.modernui.api.widget.AeroSplitPane;
 import com.mcphone.modernui.api.widget.AeroTabScaffold;
 import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.client.host.QuickControlCenter;
@@ -80,8 +84,10 @@ public final class ModernUiSelfTest {
             testNewComponents();
             testAdvancedTextInputs();
             testNestedFocusAndSdl263Keys();
+            testTextInputAndImBlockerBridge();
             testOverlaysAndPageTransitions();
             testQuickControlCenter();
+            testResponsiveContainers();
             testI18nResources();
             System.out.println("ModernUiSelfTest PASSED");
         } finally {
@@ -410,6 +416,57 @@ public final class ModernUiSelfTest {
         assertTrue(!page.capturesKeyboard(), "点击普通按钮后 capturesKeyboard 应恢复为 false");
     }
 
+    private static void testTextInputAndImBlockerBridge() {
+        ModernTextInputBridge.clearFocus();
+        assertTrue(!ModernTextInputBridge.hasFocusedInput(), "clearFocus 后应无聚焦输入框");
+
+        // 1. 焦点归属与切换竞态保护：A -> true, B -> true, A -> false 不应误关 B 的 IME
+        Object ownerA = new Object();
+        Object ownerB = new Object();
+        ModernTextInputBridge.setFocused(ownerA, true);
+        assertTrue(ModernTextInputBridge.hasFocusedInput(), "ownerA 聚焦后 hasFocusedInput 应为 true");
+
+        ModernTextInputBridge.setFocused(ownerB, true);
+        assertTrue(ModernTextInputBridge.hasFocusedInput(), "ownerB 接管焦点后 hasFocusedInput 应保持 true");
+
+        ModernTextInputBridge.setFocused(ownerA, false);
+        assertTrue(ModernTextInputBridge.hasFocusedInput(), "旧 ownerA 延迟失焦绝不应关闭 ownerB 的输入法会话");
+
+        ModernTextInputBridge.setFocused(ownerB, false);
+        assertTrue(!ModernTextInputBridge.hasFocusedInput(), "当前 ownerB 失焦后 hasFocusedInput 应恢复为 false");
+
+        // 重复失焦与 null owner 安全
+        ModernTextInputBridge.setFocused(ownerA, false);
+        ModernTextInputBridge.setFocused(null, true);
+        assertTrue(!ModernTextInputBridge.hasFocusedInput(), "null owner 不应占据焦点");
+
+        // clearFocus 复位验证
+        ModernTextInputBridge.setFocused(ownerA, true);
+        assertTrue(ModernTextInputBridge.hasFocusedInput(), "重新聚焦后应为 true");
+        ModernTextInputBridge.clearFocus();
+        assertTrue(!ModernTextInputBridge.hasFocusedInput(), "clearFocus 应可靠清空焦点归属");
+
+        // 2. 真实组件（AeroTextField <-> AeroTextArea）焦点交接验证
+        AeroTextField tf = new AeroTextField("单行");
+        AeroTextArea ta = new AeroTextArea("多行");
+        tf.onFocusChanged(true);
+        assertTrue(ModernTextInputBridge.hasFocusedInput(), "AeroTextField 聚焦应激活输入法桥");
+        ta.onFocusChanged(true);
+        tf.onFocusChanged(false);
+        assertTrue(ModernTextInputBridge.hasFocusedInput(), "切换到 AeroTextArea 后旧 TextField 失焦不应关闭输入法桥");
+        ta.onInputCancelled();
+        assertTrue(!ModernTextInputBridge.hasFocusedInput(), "AeroTextArea 取消输入后应关闭输入法桥");
+
+        // 3. 无头环境安全验证（未启动 Minecraft 时绝不抛异常）
+        boolean imLoaded = ImBlockerBridge.isImBlockerLoaded();
+        assertTrue(!imLoaded, "无头自测环境不应检测到 IMBlocker");
+        ImBlockerBridge.setTextInputFocused(true);
+        ImBlockerBridge.updateCursorArea(48, 96, 9);
+        ImBlockerBridge.setTextInputFocused(false);
+        ModernTextInputBridge.updateCursorArea(null, 48, 96, 9);
+        ModernTextInputBridge.clearFocus();
+    }
+
     private static void testOverlaysAndPageTransitions() {
         ModernSubPage p1 = simplePage("主页", new StubWidget(50));
         ModernSubPage p2 = simplePage("详情", new StubWidget(50));
@@ -500,6 +557,42 @@ public final class ModernUiSelfTest {
         assertTrue(qc.isOpen(), "从状态栏下拉并松手应展开控制中心");
         assertTrue(qc.keyPressed(27, 41), "SDL3 ESC 应关闭控制中心");
         assertTrue(!qc.isOpen(), "按 ESC 后控制中心应关闭");
+    }
+
+    private static void testResponsiveContainers() {
+        StubWidget phoneView = new StubWidget(60);
+        StubWidget tabletView = new StubWidget(60);
+        AeroResponsiveLayout responsive = new AeroResponsiveLayout(phoneView, tabletView);
+
+        responsive.layout(0, 0, 120, 200);
+        assertTrue(!responsive.isTabletActive(), "竖屏 120x200 应激活手机布局");
+        assertTrue(phoneView.width() == 120 && phoneView.height() == 200, "手机布局尺寸应匹配视口");
+
+        responsive.layout(0, 0, 260, 160);
+        assertTrue(responsive.isTabletActive(), "横屏 260x160 应激活平板布局");
+        assertTrue(tabletView.width() == 260 && tabletView.height() == 160, "平板布局尺寸应匹配视口");
+
+        StubWidget left = new StubWidget(80);
+        StubWidget right = new StubWidget(80);
+        AeroSplitPane split = new AeroSplitPane(left, right).leftRatio(0.4f).gap(6);
+        split.layout(0, 0, 260, 160);
+        assertTrue(left.width() > 60 && right.width() > 100 && right.x() > left.x() + left.width(),
+                "AeroSplitPane 应正确划分左右双栏");
+        split.setLeftVisible(false);
+        assertTrue(right.width() == 260, "隐藏左栏后右栏应铺满全宽");
+
+        AeroTabScaffold scaffold = new AeroTabScaffold().adaptiveRail(true);
+        StubWidget tab0 = new StubWidget(50);
+        StubWidget tab1 = new StubWidget(50);
+        scaffold.addTab("a", "", "书架", tab0);
+        scaffold.addTab("b", "", "搜索", tab1);
+        scaffold.layout(0, 0, 120, 200);
+        assertTrue(!scaffold.isUsingRail(), "竖屏手机应使用底部导航栏");
+        scaffold.layout(0, 0, 260, 160);
+        assertTrue(scaffold.isUsingRail(), "横屏平板应自动切换为左侧 Navigation Rail");
+        assertTrue(tab0.x() > 30 && tab0.height() == 160, "左侧 Rail 模式下内容区应占满垂直高度");
+        assertTrue(scaffold.mouseClicked(10, 32, ModernWidget.BUTTON_LEFT), "点击左侧 Rail 第二项应消费事件");
+        assertTrue(scaffold.selectedIndex() == 1, "点击左侧 Rail 第二项应切换到 Tab 1");
     }
 
     private static void testI18nResources() throws Exception {

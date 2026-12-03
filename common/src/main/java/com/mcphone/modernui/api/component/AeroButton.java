@@ -46,7 +46,8 @@ public class AeroButton extends AbstractModernWidget {
         float hover = updateHover(hov, g.deltaSeconds());
         g.drawGlossyButton(x, y, width, height, hover, pressed, enabled, accent);
 
-        String label = g.ellipsize(labelSupplier.get(), Math.max(0, width - 10));
+        int padX = width >= 48 ? 8 : (width >= 26 ? 4 : 2);
+        String label = g.ellipsize(labelSupplier.get(), Math.max(0, width - padX));
         int textW = g.font().width(label);
         int tx = x + (width - textW) / 2;
         int ty = y + (height - g.font().lineHeight) / 2 + (pressed && !g.theme().isMaterialExpressive() ? 1 : 0);

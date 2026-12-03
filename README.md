@@ -40,17 +40,18 @@
 ### 2. 面向下游附属的完整 UI SDK
 - **页面宿主与路由转场**：`ModernPhonePage` + `ModernSubPage` 开箱提供标题栏、多级路由栈（`push`/`pop` 平滑滑入视差动画）、模态覆层栈（`showDialog`/`showBottomSheet`/`showOverlay`）、悬浮操作按钮（`setFab` / `floatingActionButton()`）与反色胶囊 Toast（`showToast`）。
 - **完整组件库**：
-  - **布局容器**：`AeroColumn`、`AeroRow`、`AeroScrollView`（阻尼惯性滚动 + 严格裁剪适配 75%–300% 缩放）、`AeroTabScaffold`（内容区 + 底部导航栏一体化脚手架）
-  - **基础控件**：`AeroCard`、`AeroLabel`、`AeroButton`、`AeroSwitch`、`AeroSlider`、`AeroProgressBar`
+  - **布局容器**：`AeroColumn`、`AeroRow`、`AeroScrollView`（阻尼惯性滚动 + 严格裁剪适配 75%–300% 缩放）、`AeroTabScaffold`（支持手机底部导航栏与平板侧边导航轨 `adaptiveRail` 自动切换）、`AeroSplitPane`（主从双栏切分）、`AeroResponsiveLayout`（手机竖屏 / 平板横屏自适应容器）
+  - **基础控件**：`AeroCard`、`AeroLabel`、`AeroButton`（支持窄按钮自适应内边距）、`AeroSwitch`、`AeroSlider`、`AeroProgressBar`
   - **高频组件**：`AeroBottomNavBar`（滑动选中胶囊 + 未读角标）、`AeroSegmentedButton`、`AeroChip` / `AeroChipGroup`（流式自动换行，单选/多选）、`AeroFab`（方圆/胶囊扩展悬浮按钮）、`AeroListTile`、`AeroDropdown`（弹出底部抽屉单选）、`AeroImage`（贴图 / `ItemStack` 物品图标 / 圆形首字母头像）
   - **文本输入**：`AeroTextField`（光标定位、双击全选、Shift 选区、Ctrl+A/C/X/V 剪贴板、密码掩码、一键清空）、`AeroTextArea`（多行编辑、自动折行、Enter 换行、滚轮滚动、字数统计）
   - **模态覆层**：`AeroDialog`（确认弹窗）、`AeroBottomSheet`（可向下拖动把手关闭的底部抽屉）、`ModernOverlay`（自定义覆层接口）
-- **跨版本输入与 MC 26.3 SDL3 完整兼容**：
+- **跨版本输入、MC 26.3 SDL3 与 IMBlocker 完整兼容**：
   - `ModernKeyCodes`：跨版本无歧义识别 MC 26.3 SDL3 与传统 GLFW 键码及修饰位。
   - `ModernTextInputBridge`：聚焦时自动激活 MC 26.3 `TextInputManager`（`SDL_StartTextInput`）并上报光标屏幕区域，确保中英文输入与系统输入法候选框跟随光标。
+  - `ImBlockerBridge`：零配置对接 **IMBlocker 7.x** 原生 `FocusContainer` / `FocusableWidget`（并自动回退兼容旧版 IMBlocker / IngameIME），无需玩家手动改白名单即可在 `AeroTextField` / `AeroTextArea` 内正常呼出中文输入法。
 - **全局主题与软联动**：
   - 内置 5 套 Material 3 Expressive 莫奈主题 + 怀旧 Win7 Aero 预设，支持通过 `META-INF/services/com.mcphone.modernui.api.theme.ModernUiThemeProvider` SPI 扩展自定义主题。
-  - `SystemAccentBridge` 自动读取系统主题色与明暗模式；`ModernUiExternalBridge` 在安装 Modern UI (icyllis) 时自动联动配色与配置。
+  - `SystemAccentBridge` 自动读取系统主题色与明暗模式；`ModernUiExternalBridge` 在安装 Modern UI (icyllis) 时自动联动配色与配置（含客户端就绪守卫与 Modern UI 3.14 兼容）。
 
 ---
 
@@ -210,7 +211,7 @@ public final class MyThemeProvider implements ModernUiThemeProvider {
 | 包名 | 职责 |
 |---|---|
 | `com.mcphone.modernui.api.page` | `ModernPhonePage`、`ModernSubPage` |
-| `com.mcphone.modernui.api.widget` | `ModernWidget`、`AbstractModernWidget`、`AeroColumn`、`AeroRow`、`AeroScrollView`、`AeroTabScaffold` |
+| `com.mcphone.modernui.api.widget` | `ModernWidget`、`AbstractModernWidget`、`AeroColumn`、`AeroRow`、`AeroScrollView`、`AeroTabScaffold`、`AeroSplitPane`、`AeroResponsiveLayout` |
 | `com.mcphone.modernui.api.component` | `AeroCard`、`AeroLabel`、`AeroButton`、`AeroSwitch`、`AeroSlider`、`AeroProgressBar`、`AeroTextField`、`AeroTextArea`、`AeroBottomNavBar`、`AeroSegmentedButton`、`AeroChip`、`AeroChipGroup`、`AeroFab`、`AeroListTile`、`AeroDropdown`、`AeroImage` |
 | `com.mcphone.modernui.api.overlay` | `ModernOverlay`、`AeroDialog`、`AeroBottomSheet` |
 | `com.mcphone.modernui.api.input` | `ModernKeyCodes`、`ModernTextInputBridge` |
@@ -219,7 +220,7 @@ public final class MyThemeProvider implements ModernUiThemeProvider {
 | `com.mcphone.modernui.api.render` | `AeroGraphics`、`GlassBackdropRenderer` |
 | `com.mcphone.modernui.api.motion` | `SmoothValue` |
 | `com.mcphone.modernui.api.config` | `ModernUiHostConfig`、`ModernUiConfigStore` |
-| `com.mcphone.modernui.api.compat` | `SystemAccentBridge`、`ModernUiExternalBridge` |
+| `com.mcphone.modernui.api.compat` | `SystemAccentBridge`、`ModernUiExternalBridge`、`ImBlockerBridge` |
 
 ---
 

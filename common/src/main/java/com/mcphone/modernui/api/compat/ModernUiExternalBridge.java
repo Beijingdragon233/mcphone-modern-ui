@@ -37,6 +37,7 @@ public final class ModernUiExternalBridge {
 
     private static volatile Path configDirOverride;
     private static volatile ExternalModernUiData cached;
+    private static volatile boolean runtimeProbed;
 
     private ModernUiExternalBridge() {}
 
@@ -44,6 +45,7 @@ public final class ModernUiExternalBridge {
     public static void setConfigDirOverride(Path dir) {
         configDirOverride = dir;
         cached = null;
+        runtimeProbed = false;
     }
 
     /** 是否在当前 JVM 中检测到真正的 Modern UI 模组。 */
@@ -52,10 +54,26 @@ public final class ModernUiExternalBridge {
                 || classExists("icyllis.modernui.ModernUI");
     }
 
-    /** 获取当前缓存的 Modern UI 联动数据（首次调用自动探测）。 */
+    /**
+     * 判断 Minecraft 客户端实例与窗口是否已完成初始化。
+     *
+     * <p>防止在模组构造早期通过 {@code Class.forName("icyllis.modernui.mc.BlurHandler")} 提前触发
+     * Modern UI {@code BlurHandler.INSTANCE} 静态初始化，导致其捕获到 {@code Minecraft.getInstance() == null}
+     * 并在首个客户端 tick 崩溃。</p>
+     */
+    private static boolean isClientReady() {
+        try {
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            return mc != null && mc.getWindow() != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 获取当前缓存的 Modern UI 联动数据（首次调用或客户端就绪后自动补全运行时探测）。 */
     public static ExternalModernUiData currentData() {
         ExternalModernUiData snap = cached;
-        if (snap == null) {
+        if (snap == null || (snap.modLoaded() && !runtimeProbed && isClientReady())) {
             snap = refresh();
         }
         return snap;
@@ -101,8 +119,10 @@ public final class ModernUiExternalBridge {
             }
         }
 
-        // 2. 若运行时已加载 Modern UI，反射读取其实时生效值覆盖静态配置
-        if (modLoaded) {
+        // 2. 仅当 Minecraft 客户端已就绪时才反射读取 Modern UI 运行时静态字段，
+        //    避免在模组构造早期触发 BlurHandler.<clinit> 捕获 null Minecraft 实例
+        if (modLoaded && isClientReady()) {
+            runtimeProbed = true;
             boolean runtimeHit = false;
             Integer rtBlurRadius = readStaticInt("icyllis.modernui.mc.BlurHandler", "sBlurRadius");
             if (rtBlurRadius != null && rtBlurRadius >= 0) {
@@ -120,11 +140,17 @@ public final class ModernUiExternalBridge {
                 runtimeHit = true;
             }
             Integer rtBorder = readFirstStaticIntArrayElement("icyllis.modernui.mc.TooltipRenderer", "sBorderColor");
+            if (rtBorder == null) {
+                rtBorder = readFirstStaticIntArrayElement("icyllis.modernui.mc.TooltipRenderer", "sStrokeColor");
+            }
             if (rtBorder != null && (rtBorder & 0x00FFFFFF) != 0) {
                 accentColor = 0xFF000000 | (rtBorder & 0x00FFFFFF);
                 runtimeHit = true;
             }
             Integer rtBg = readStaticInt("icyllis.modernui.mc.TooltipRenderer", "sFillColor");
+            if (rtBg == null) {
+                rtBg = readFirstStaticIntArrayElement("icyllis.modernui.mc.TooltipRenderer", "sFillColor");
+            }
             if (rtBg != null && ((rtBg >>> 24) & 0xFF) > 0) {
                 backgroundColor = rtBg;
                 runtimeHit = true;
@@ -133,6 +159,8 @@ public final class ModernUiExternalBridge {
                 dataFound = true;
                 source = "runtime";
             }
+        } else if (modLoaded) {
+            runtimeProbed = false;
         }
 
         ExternalModernUiData result = new ExternalModernUiData(

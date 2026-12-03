@@ -60,6 +60,10 @@ public class AeroBottomNavBar extends AbstractModernWidget {
 
     public int tabCount() { return tabs.size(); }
 
+    public TabItem tabAt(int index) {
+        return (index >= 0 && index < tabs.size()) ? tabs.get(index) : null;
+    }
+
     public void select(int index) {
         select(index, true);
     }
