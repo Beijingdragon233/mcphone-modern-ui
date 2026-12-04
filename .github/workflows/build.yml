@@ -113,7 +113,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
 
       - name: Cache MCphone host JAR
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: platforms/${{ matrix.t.id }}/libs
           key: mcphone-dep-v1-${{ matrix.t.id }}-${{ needs.validate.outputs.dep_cache_key }}
