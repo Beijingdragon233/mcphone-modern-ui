@@ -1,0 +1,168 @@
+name: Build & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate targets & scripts
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.meta.outputs.matrix }}
+      dep_cache_key: ${{ steps.meta.outputs.dep_cache_key }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Run version script assertions
+        run: bash .github/scripts/next-version.test.sh
+
+      - name: Validate targets.json & gradle.properties
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # Ensure platforms never duplicate repo-level identity keys
+          BAD=""
+          for f in platforms/*/gradle.properties; do
+            [ -f "$f" ] || continue
+            HIT=$(grep -nE '^(mod_id|mod_name|mod_license|mod_group_id|mod_version|mod_authors|mcphone_min_version)=' "$f" || true)
+            [ -n "$HIT" ] && BAD="${BAD}${f}:"$'\n'"${HIT}"$'\n'
+          done
+          if [ -n "$BAD" ]; then
+            echo "::error::Platform gradle.properties must not redefine root keys:"
+            printf '%s' "$BAD"
+            exit 1
+          fi
+
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, sys
+
+          with open('targets.json', encoding='utf-8') as f:
+              data = json.load(f)
+
+          targets = data.get('targets', [])
+          if not targets:
+              sys.exit('targets.json has no targets')
+
+          required = ('id', 'minecraft', 'loader', 'java', 'compat_layer')
+          matrix = []
+          for t in targets:
+              missing = [k for k in required if k not in t]
+              if missing:
+                  sys.exit(f"Target {t.get('id', '?')} missing keys: {missing}")
+              tid = t['id']
+              proj = os.path.join('platforms', tid)
+              for req_file in ('build.gradle', 'gradlew', 'gradle.properties'):
+                  if not os.path.isfile(os.path.join(proj, req_file)):
+                      sys.exit(f"Missing {os.path.join(proj, req_file)}")
+              java_ver = int(t['java'])
+              # Gradle JVM requirement: 26.x -> JDK 25; 1.21.x & 1.20.1-fabric -> JDK 21; 1.20.1-forge (Gradle 8.8) -> JDK 17
+              gradle_java = 25 if java_ver >= 25 else (17 if tid == '1.20.1-forge' else 21)
+              jdks = sorted({java_ver, gradle_java})
+              matrix.append({
+                  'id': tid,
+                  'minecraft': t['minecraft'],
+                  'loader': t['loader'],
+                  'java': java_ver,
+                  'gradle_java': gradle_java,
+                  'jdk_list': '\n'.join(str(j) for j in jdks),
+              })
+
+          print('matrix=' + json.dumps(matrix))
+          PY
+
+          # Compute a lightweight cache key from upstream release tags / branch heads
+          AUTH=(-H "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN}")
+          UP_TAG=$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/november521/mcphone/releases/latest 2>/dev/null | jq -r '.tag_name // "none"' || echo "none")
+          UP_SHA=$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/november521/mcphone/commits/main 2>/dev/null | jq -r '.sha[0:10] // "none"' || echo "none")
+          FK_TAG=$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/Beijingdragon233/mcphone_fabric/releases/latest 2>/dev/null | jq -r '.tag_name // "none"' || echo "none")
+          DEP_KEY="${UP_TAG}-${UP_SHA}-${FK_TAG}"
+          echo "dep_cache_key=${DEP_KEY}" >> "$GITHUB_OUTPUT"
+          echo "Dependency cache key: ${DEP_KEY}"
+
+  build:
+    name: ${{ matrix.t.id }}
+    needs: validate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        t: ${{ fromJSON(needs.validate.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup JDKs
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: ${{ matrix.t.jdk_list }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Cache MCphone host JAR
+        uses: actions/cache@v4
+        with:
+          path: platforms/${{ matrix.t.id }}/libs
+          key: mcphone-dep-v1-${{ matrix.t.id }}-${{ needs.validate.outputs.dep_cache_key }}
+
+      - name: Fetch MCphone host JAR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/fetch-mcphone-jar.sh "${{ matrix.t.id }}"
+
+      - name: Build & Self-Test (${{ matrix.t.id }})
+        id: build
+        run: |
+          set -euo pipefail
+          T="${{ matrix.t.id }}"
+          GRADLE_JAVA="${{ matrix.t.gradle_java }}"
+          VERSION=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')
+
+          eval "BUILD_JAVA_HOME=\${JAVA_HOME_${GRADLE_JAVA}_X64:-}"
+          if [ -z "$BUILD_JAVA_HOME" ]; then
+            echo "::error::Target ${T} needs Gradle JDK ${GRADLE_JAVA}, but JAVA_HOME_${GRADLE_JAVA}_X64 is empty"
+            exit 1
+          fi
+
+          FROM_ENV=""
+          for v in JAVA_HOME_17_X64 JAVA_HOME_21_X64 JAVA_HOME_25_X64; do
+            [ -n "${!v:-}" ] && FROM_ENV="${FROM_ENV:+${FROM_ENV},}${v}"
+          done
+
+          (
+            cd "platforms/${T}"
+            chmod +x ./gradlew
+            JAVA_HOME="$BUILD_JAVA_HOME" ./gradlew check build --no-daemon \
+              ${FROM_ENV:+"-Porg.gradle.java.installations.fromEnv=${FROM_ENV}"}
+          )
+
+          JAR="platforms/${T}/build/libs/mcphone-modern-ui-${T}-${VERSION}.jar"
+          if [ ! -f "$JAR" ]; then
+            echo "::error::Expected jar not found: ${JAR}"
+            ls -la "platforms/${T}/build/libs" || true
+            exit 1
+          fi
+
+          mkdir -p dist
+          cp "$JAR" "dist/"
+          ls -lh dist/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: mcphone-modern-ui-${{ matrix.t.id }}
+          path: dist/*.jar
+          retention-days: 14

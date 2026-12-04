@@ -1,0 +1,415 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version bump (current = release current mod_version as-is; patch/minor/major/promote/custom)'
+        required: true
+        type: choice
+        default: current
+        options:
+          - current
+          - patch
+          - minor
+          - major
+          - promote
+          - custom
+      custom_version:
+        description: 'Custom version when version=custom (e.g. 0.2.0 or 0.2.0-beta.1)'
+        required: false
+        type: string
+      release_type:
+        description: 'Release channel (release / beta / alpha)'
+        required: true
+        type: choice
+        default: release
+        options:
+          - release
+          - beta
+          - alpha
+      dry_run:
+        description: 'Dry run: build & verify all 12 targets without committing, tagging, or publishing'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.new }}
+      tag: ${{ steps.ver.outputs.tag }}
+      matrix: ${{ steps.meta.outputs.matrix }}
+      dep_cache_key: ${{ steps.meta.outputs.dep_cache_key }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Verify version script
+        run: bash .github/scripts/next-version.test.sh
+
+      - name: Compute release version
+        id: ver
+        env:
+          BUMP: ${{ inputs.version }}
+          CUSTOM: ${{ inputs.custom_version }}
+          CHANNEL: ${{ inputs.release_type }}
+        run: |
+          set -euo pipefail
+          CURRENT=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')
+          NEW=$(bash .github/scripts/next-version.sh "$CURRENT" "$BUMP" "$CHANNEL" "$CUSTOM")
+
+          if git rev-parse -q --verify "refs/tags/v${NEW}" >/dev/null; then
+            echo "::error::Tag v${NEW} already exists. Choose a different bump or custom_version."
+            exit 1
+          fi
+
+          echo "Release version: ${CURRENT} -> ${NEW} (tag v${NEW}, channel=${CHANNEL})"
+          {
+            echo "current=${CURRENT}"
+            echo "new=${NEW}"
+            echo "tag=v${NEW}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build target matrix & dependency key
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, sys
+
+          with open('targets.json', encoding='utf-8') as f:
+              data = json.load(f)
+
+          targets = data.get('targets', [])
+          if not targets:
+              sys.exit('targets.json has no targets')
+
+          matrix = []
+          for t in targets:
+              tid = t['id']
+              if not os.path.isdir(os.path.join('platforms', tid)):
+                  sys.exit(f"Missing platforms/{tid}")
+              java_ver = int(t['java'])
+              gradle_java = 25 if java_ver >= 25 else (17 if tid == '1.20.1-forge' else 21)
+              jdks = sorted({java_ver, gradle_java})
+              matrix.append({
+                  'id': tid,
+                  'minecraft': t['minecraft'],
+                  'loader': t['loader'],
+                  'java': java_ver,
+                  'gradle_java': gradle_java,
+                  'jdk_list': '\n'.join(str(j) for j in jdks),
+              })
+
+          print('matrix=' + json.dumps(matrix))
+          PY
+
+          AUTH=(-H "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN}")
+          UP_TAG=$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/november521/mcphone/releases/latest 2>/dev/null | jq -r '.tag_name // "none"' || echo "none")
+          UP_SHA=$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/november521/mcphone/commits/main 2>/dev/null | jq -r '.sha[0:10] // "none"' || echo "none")
+          FK_TAG=$(curl -fsSL "${AUTH[@]}" https://api.github.com/repos/Beijingdragon233/mcphone_fabric/releases/latest 2>/dev/null | jq -r '.tag_name // "none"' || echo "none")
+          echo "dep_cache_key=${UP_TAG}-${UP_SHA}-${FK_TAG}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.t.id }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        t: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set release mod_version
+        env:
+          NEW: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          sed -i -E "s/^mod_version=.*/mod_version=${NEW}/" gradle.properties
+          grep -E '^mod_version=' gradle.properties
+
+      - name: Setup JDKs
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: ${{ matrix.t.jdk_list }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Cache MCphone host JAR
+        uses: actions/cache@v4
+        with:
+          path: platforms/${{ matrix.t.id }}/libs
+          key: mcphone-dep-v1-${{ matrix.t.id }}-${{ needs.prepare.outputs.dep_cache_key }}
+
+      - name: Fetch MCphone host JAR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/fetch-mcphone-jar.sh "${{ matrix.t.id }}"
+
+      - name: Build & Self-Test (${{ matrix.t.id }})
+        env:
+          NEW: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          T="${{ matrix.t.id }}"
+          GRADLE_JAVA="${{ matrix.t.gradle_java }}"
+
+          eval "BUILD_JAVA_HOME=\${JAVA_HOME_${GRADLE_JAVA}_X64:-}"
+          if [ -z "$BUILD_JAVA_HOME" ]; then
+            echo "::error::Missing JAVA_HOME_${GRADLE_JAVA}_X64"
+            exit 1
+          fi
+
+          FROM_ENV=""
+          for v in JAVA_HOME_17_X64 JAVA_HOME_21_X64 JAVA_HOME_25_X64; do
+            [ -n "${!v:-}" ] && FROM_ENV="${FROM_ENV:+${FROM_ENV},}${v}"
+          done
+
+          (
+            cd "platforms/${T}"
+            chmod +x ./gradlew
+            JAVA_HOME="$BUILD_JAVA_HOME" ./gradlew check build --no-daemon \
+              ${FROM_ENV:+"-Porg.gradle.java.installations.fromEnv=${FROM_ENV}"}
+          )
+
+          JAR="platforms/${T}/build/libs/mcphone-modern-ui-${T}-${NEW}.jar"
+          if [ ! -f "$JAR" ]; then
+            echo "::error::Expected jar not found: ${JAR}"
+            ls -la "platforms/${T}/build/libs" || true
+            exit 1
+          fi
+
+          mkdir -p dist
+          cp "$JAR" "dist/"
+          ls -lh dist/
+
+      - name: Upload target JAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-jar-${{ matrix.t.id }}
+          path: dist/*.jar
+          retention-days: 7
+
+  release:
+    name: Create GitHub Release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Download all target JARs
+        uses: actions/download-artifact@v7
+        with:
+          pattern: release-jar-*
+          merge-multiple: true
+          path: dist
+
+      - name: Verify all target JARs present
+        env:
+          NEW: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          TARGETS=$(jq -r '.targets[].id' targets.json)
+          MISSING=0
+          for T in $TARGETS; do
+            JAR="dist/mcphone-modern-ui-${T}-${NEW}.jar"
+            if [ ! -f "$JAR" ]; then
+              echo "::error::Missing expected release artifact: ${JAR}"
+              MISSING=1
+            fi
+          done
+          [ "$MISSING" = "0" ] || exit 1
+          ls -lh dist/
+
+      - name: Prepare release notes
+        id: notes
+        env:
+          NEW: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          BASE="${NEW%%-*}"
+          TARGET="docs/release-notes/v${BASE}.md"
+          NEXT="docs/release-notes/next.md"
+
+          if [ -f "$TARGET" ] && [ -f "$NEXT" ]; then
+            echo "::error::Both ${TARGET} and ${NEXT} exist; merge ${NEXT} into ${TARGET} and delete ${NEXT}."
+            exit 1
+          fi
+
+          if [ -f "$TARGET" ]; then
+            echo "Using release notes: ${TARGET}"
+            echo "file=${TARGET}" >> "$GITHUB_OUTPUT"
+          elif [ -f "$NEXT" ]; then
+            mkdir -p docs/release-notes
+            git mv "$NEXT" "$TARGET"
+            echo "Moved ${NEXT} -> ${TARGET}"
+            echo "file=${TARGET}" >> "$GITHUB_OUTPUT"
+          else
+            echo "No release notes file found; GitHub Release will use --generate-notes."
+            echo "file=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit version & tag
+        if: ${{ inputs.dry_run != true }}
+        env:
+          NEW: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          sed -i -E "s/^mod_version=.*/mod_version=${NEW}/" gradle.properties
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add gradle.properties
+          [ -d docs/release-notes ] && git add docs/release-notes
+          if ! git diff --cached --quiet; then
+            git commit -m "release: ${TAG}"
+            git push
+          fi
+          git tag "$TAG"
+          git push origin "$TAG"
+
+      - name: Create GitHub Release
+        if: ${{ inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          NOTES_FILE: ${{ steps.notes.outputs.file }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          set -euo pipefail
+          TITLE="MCphone Modern UI ${TAG}"
+          PRERELEASE=""
+          if [ "$RELEASE_TYPE" != "release" ]; then
+            TITLE="${TITLE} (${RELEASE_TYPE})"
+            PRERELEASE="--prerelease"
+          fi
+          if [ -n "$NOTES_FILE" ]; then
+            gh release create "$TAG" dist/*.jar --title "$TITLE" $PRERELEASE --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" dist/*.jar --title "$TITLE" $PRERELEASE --generate-notes
+          fi
+
+      - name: Dry run summary
+        if: ${{ inputs.dry_run == true }}
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          echo "Dry run complete for ${TAG}. Verified JARs:"
+          ls -lh dist/
+
+      - name: Upload consolidated release JARs
+        uses: actions/upload-artifact@v7
+        with:
+          name: mcphone-modern-ui-release-jars
+          path: dist/*.jar
+          retention-days: 7
+
+  publish:
+    name: Publish ${{ matrix.t.id }}
+    needs: [prepare, release]
+    if: ${{ inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        t: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download release JARs
+        uses: actions/download-artifact@v7
+        with:
+          name: mcphone-modern-ui-release-jars
+          path: dist
+
+      - name: Check publishing credentials
+        id: creds
+        env:
+          MODRINTH_ID: ${{ vars.MODRINTH_ID }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_ID: ${{ vars.CURSEFORGE_ID }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          if [ -n "$MODRINTH_ID" ] && [ -n "$MODRINTH_TOKEN" ]; then
+            echo "modrinth=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "modrinth=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping Modrinth (MODRINTH_ID / MODRINTH_TOKEN not configured)"
+          fi
+          if [ -n "$CURSEFORGE_ID" ] && [ -n "$CURSEFORGE_TOKEN" ]; then
+            echo "curseforge=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "curseforge=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping CurseForge (CURSEFORGE_ID / CURSEFORGE_TOKEN not configured)"
+          fi
+
+      - name: Prepare target payload
+        id: payload
+        env:
+          NEW: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          T: ${{ matrix.t.id }}
+        run: |
+          set -euo pipefail
+          JAR="dist/mcphone-modern-ui-${T}-${NEW}.jar"
+          [ -f "$JAR" ] || { echo "::error::Missing ${JAR}"; exit 1; }
+          echo "jar=${JAR}" >> "$GITHUB_OUTPUT"
+
+          BASE="${NEW%%-*}"
+          FILE="docs/release-notes/v${BASE}.md"
+          if [ ! -f "$FILE" ]; then
+            FILE="changelog.md"
+            echo "Full release notes: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" > "$FILE"
+          fi
+          echo "changelog=${FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to Modrinth
+        if: steps.creds.outputs.modrinth == 'true'
+        uses: Kira-NT/mc-publish@v3.3.1
+        with:
+          modrinth-id: ${{ vars.MODRINTH_ID }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          files: ${{ steps.payload.outputs.jar }}
+          name: MCphone Modern UI ${{ needs.prepare.outputs.tag }} (${{ matrix.t.id }})
+          version: ${{ needs.prepare.outputs.version }}+${{ matrix.t.id }}
+          version-type: ${{ inputs.release_type }}
+          changelog-file: ${{ steps.payload.outputs.changelog }}
+          loaders: ${{ matrix.t.loader }}
+          game-versions: ${{ matrix.t.minecraft }}
+          java: ${{ matrix.t.java }}
+
+      - name: Publish to CurseForge
+        if: steps.creds.outputs.curseforge == 'true'
+        uses: Kira-NT/mc-publish@v3.3.1
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: ${{ steps.payload.outputs.jar }}
+          name: MCphone Modern UI ${{ needs.prepare.outputs.tag }} (${{ matrix.t.id }})
+          version: ${{ needs.prepare.outputs.version }}+${{ matrix.t.id }}
+          version-type: ${{ inputs.release_type }}
+          changelog-file: ${{ steps.payload.outputs.changelog }}
+          loaders: ${{ matrix.t.loader }}
+          game-versions: ${{ matrix.t.minecraft }}
+          java: ${{ matrix.t.java }}
+          dependencies: ''

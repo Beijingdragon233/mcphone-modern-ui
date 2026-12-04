@@ -1,5 +1,7 @@
 # MCphone 现代化UI (`mcphone-modern-ui`)
 
+[![Build & Test](https://github.com/Beijingdragon233/mcphone-modern-ui/actions/workflows/build.yml/badge.svg)](https://github.com/Beijingdragon233/mcphone-modern-ui/actions/workflows/build.yml)
+
 面向 **MCphone** 附属生态（以及“附属的附属”多级扩展）的独立客户端 UI 前置组件库与全局外观引擎。  
 默认采用 **Material 3 Expressive 莫奈动态视觉**（兼顾怀旧 **Win7 Aero 毛玻璃** 预设），**零修改 MCphone 本体源码**，最低仅需 `MCphone >= 1.12.0`。
 
@@ -235,3 +237,10 @@ public final class MyThemeProvider implements ModernUiThemeProvider {
 ```
 
 > JDK 要求：`26.x` 需要 JDK 25；`1.21.x` 与 `1.20.1-fabric`（Gradle JVM）需要 JDK 21；`1.20.1-forge`（Gradle 8.8）需要 JDK 17。可通过环境变量 `JAVA_HOME_17` / `JAVA_HOME_21` / `JAVA_HOME_25` 指定路径。
+
+---
+
+## GitHub Actions 自动构建与发版
+
+- **持续集成（[`.github/workflows/build.yml`](.github/workflows/build.yml)）**：每次推送或 PR 到 `main` 时自动校验 `targets.json` 与版本脚本，并行构建并运行全部 12 个目标的 `ModernUiSelfTest` 自测，自动从 `november521/mcphone` / `Beijingdragon233/mcphone_fabric` 的最新 Release（或上游源码回退）获取对应 MCphone 前置包。
+- **一键发版（[`.github/workflows/release.yml`](.github/workflows/release.yml)）**：在 GitHub Actions 页面手动触发 `Release`，可选 `current` / `patch` / `minor` / `major` / `promote` / `custom` 与渠道 `release` / `beta` / `alpha`（支持 `dry_run` 试跑），并行编译打包全部 12 个目标并自动打 Tag、创建 GitHub Release；若配置了 `MODRINTH_ID` / `MODRINTH_TOKEN` 或 `CURSEFORGE_ID` / `CURSEFORGE_TOKEN`，还会自动同步发布到对应平台。
