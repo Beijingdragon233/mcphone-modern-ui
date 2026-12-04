@@ -1,6 +1,9 @@
 # MCphone 现代化UI (`mcphone-modern-ui`)
 
+![MCphone Modern UI](docs/curseforge/gallery-01-hero.png)
+
 [![Build & Test](https://github.com/Beijingdragon233/mcphone-modern-ui/actions/workflows/build.yml/badge.svg)](https://github.com/Beijingdragon233/mcphone-modern-ui/actions/workflows/build.yml)
+[![CurseForge](https://img.shields.io/badge/CurseForge-1851403-F16436?logo=curseforge&logoColor=white)](https://www.curseforge.com/projects/1851403)
 
 面向 **MCphone** 附属生态（以及“附属的附属”多级扩展）的独立客户端 UI 前置组件库与全局外观引擎。  
 默认采用 **Material 3 Expressive 莫奈动态视觉**（兼顾怀旧 **Win7 Aero 毛玻璃** 预设），**零修改 MCphone 本体源码**，最低仅需 `MCphone >= 1.12.0`。
