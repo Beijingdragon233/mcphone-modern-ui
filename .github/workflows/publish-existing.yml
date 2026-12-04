@@ -1,0 +1,183 @@
+name: Publish Existing Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing GitHub Release tag to publish (e.g. v0.1.0)'
+        required: true
+        type: string
+        default: v0.1.0
+      platform:
+        description: 'Target publishing platform'
+        required: true
+        type: choice
+        default: curseforge
+        options:
+          - curseforge
+          - modrinth
+          - both
+      release_type:
+        description: 'Release channel on target platform'
+        required: true
+        type: choice
+        default: release
+        options:
+          - release
+          - beta
+          - alpha
+
+jobs:
+  prepare:
+    name: Prepare release matrix
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      matrix: ${{ steps.meta.outputs.matrix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Verify GitHub Release & build matrix
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          gh release view "$TAG" --json tagName,assets > release.json
+
+          python3 - "$VERSION" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+
+          version = sys.argv[1]
+          targets = json.load(open('targets.json', encoding='utf-8')).get('targets', [])
+          release = json.load(open('release.json', encoding='utf-8'))
+          asset_names = {a['name'] for a in release.get('assets', [])}
+
+          matrix = []
+          missing = []
+          for t in targets:
+              tid = t['id']
+              jar = f"mcphone-modern-ui-{tid}-{version}.jar"
+              if jar not in asset_names:
+                  missing.append(jar)
+              matrix.append({
+                  'id': tid,
+                  'minecraft': t['minecraft'],
+                  'loader': t['loader'],
+                  'java': int(t['java']),
+                  'jar': jar,
+              })
+
+          if missing:
+              sys.exit(f"Release {release.get('tagName')} is missing expected JARs: {', '.join(missing)}")
+
+          print(f"version={version}")
+          print(f"tag=v{version}")
+          print('matrix=' + json.dumps(matrix))
+          PY
+
+  publish:
+    name: Publish ${{ matrix.t.id }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        t: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check credentials
+        id: creds
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          MODRINTH_ID: ${{ vars.MODRINTH_ID }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_ID: ${{ vars.CURSEFORGE_ID }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          DO_CF=false
+          DO_MR=false
+
+          if [ "$PLATFORM" = "curseforge" ] || [ "$PLATFORM" = "both" ]; then
+            if [ -z "$CURSEFORGE_ID" ] || [ -z "$CURSEFORGE_TOKEN" ]; then
+              echo "::error::CurseForge selected, but CURSEFORGE_ID (variable) or CURSEFORGE_TOKEN (secret) is missing."
+              exit 1
+            fi
+            DO_CF=true
+          fi
+
+          if [ "$PLATFORM" = "modrinth" ] || [ "$PLATFORM" = "both" ]; then
+            if [ -z "$MODRINTH_ID" ] || [ -z "$MODRINTH_TOKEN" ]; then
+              echo "::error::Modrinth selected, but MODRINTH_ID (variable) or MODRINTH_TOKEN (secret) is missing."
+              exit 1
+            fi
+            DO_MR=true
+          fi
+
+          echo "curseforge=${DO_CF}" >> "$GITHUB_OUTPUT"
+          echo "modrinth=${DO_MR}" >> "$GITHUB_OUTPUT"
+
+      - name: Download target JAR from GitHub Release
+        id: payload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          NEW: ${{ needs.prepare.outputs.version }}
+          JAR_NAME: ${{ matrix.t.jar }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$TAG" --pattern "$JAR_NAME" --dir dist
+          JAR="dist/${JAR_NAME}"
+          [ -f "$JAR" ] || { echo "::error::Failed to download ${JAR_NAME}"; exit 1; }
+          ls -lh "$JAR"
+          echo "jar=${JAR}" >> "$GITHUB_OUTPUT"
+
+          BASE="${NEW%%-*}"
+          FILE="docs/release-notes/v${BASE}.md"
+          if [ ! -f "$FILE" ]; then
+            FILE="changelog.md"
+            echo "Full release notes: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" > "$FILE"
+          fi
+          echo "changelog=${FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to CurseForge
+        if: steps.creds.outputs.curseforge == 'true'
+        uses: Kira-NT/mc-publish@v3.3.1
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: ${{ steps.payload.outputs.jar }}
+          name: MCphone Modern UI ${{ needs.prepare.outputs.tag }} (${{ matrix.t.id }})
+          version: ${{ needs.prepare.outputs.version }}+${{ matrix.t.id }}
+          version-type: ${{ inputs.release_type }}
+          changelog-file: ${{ steps.payload.outputs.changelog }}
+          loaders: ${{ matrix.t.loader }}
+          game-versions: ${{ matrix.t.minecraft }}
+          java: ${{ matrix.t.java }}
+          dependencies: ''
+
+      - name: Publish to Modrinth
+        if: steps.creds.outputs.modrinth == 'true'
+        uses: Kira-NT/mc-publish@v3.3.1
+        with:
+          modrinth-id: ${{ vars.MODRINTH_ID }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          files: ${{ steps.payload.outputs.jar }}
+          name: MCphone Modern UI ${{ needs.prepare.outputs.tag }} (${{ matrix.t.id }})
+          version: ${{ needs.prepare.outputs.version }}+${{ matrix.t.id }}
+          version-type: ${{ inputs.release_type }}
+          changelog-file: ${{ steps.payload.outputs.changelog }}
+          loaders: ${{ matrix.t.loader }}
+          game-versions: ${{ matrix.t.minecraft }}
+          java: ${{ matrix.t.java }}

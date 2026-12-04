@@ -1,0 +1,74 @@
+name: Check Publishing Credentials
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check Modrinth
+        env:
+          MODRINTH_ID: ${{ vars.MODRINTH_ID }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$MODRINTH_ID" ] || [ -z "$MODRINTH_TOKEN" ]; then
+            echo "::warning::Modrinth not configured (MODRINTH_ID / MODRINTH_TOKEN missing), skipping."
+            exit 0
+          fi
+          UA="Beijingdragon233/mcphone-modern-ui (credential check)"
+          USER=$(curl -sS --fail-with-body -H "Authorization: $MODRINTH_TOKEN" -H "User-Agent: $UA" \
+            https://api.modrinth.com/v2/user | python3 -c 'import sys,json;print(json.load(sys.stdin)["username"])')
+          echo "Modrinth token valid, user: $USER"
+          TITLE=$(curl -sS --fail-with-body -H "Authorization: $MODRINTH_TOKEN" -H "User-Agent: $UA" \
+            "https://api.modrinth.com/v2/project/$MODRINTH_ID" \
+            | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["title"],"/",d["slug"],"/",d["status"])')
+          echo "Modrinth project: $TITLE"
+
+      - name: Check CurseForge
+        env:
+          CURSEFORGE_ID: ${{ vars.CURSEFORGE_ID }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CURSEFORGE_TOKEN" ]; then
+            echo "::warning::CURSEFORGE_TOKEN not configured, skipping."
+            exit 0
+          fi
+
+          curl -sS --fail-with-body -H "X-Api-Token: $CURSEFORGE_TOKEN" \
+            https://minecraft.curseforge.com/api/game/versions -o versions.json
+          echo "CurseForge token valid ($(python3 -c 'import json;print(len(json.load(open("versions.json"))))') game versions returned)"
+
+          if [ -z "$CURSEFORGE_ID" ]; then
+            echo "::warning::CURSEFORGE_ID variable is not set yet."
+          else
+            CODE=$(curl -sS -o cf-project.txt -w '%{http_code}' \
+              -H "X-Api-Token: $CURSEFORGE_TOKEN" \
+              "https://minecraft.curseforge.com/api/projects/$CURSEFORGE_ID/localization/export")
+            case "$CODE" in
+              400) echo "::error::CURSEFORGE_ID=$CURSEFORGE_ID is invalid: $(head -c 200 cf-project.txt)"; exit 1 ;;
+              200|403) echo "CurseForge project $CURSEFORGE_ID exists" ;;
+              *) echo "::warning::Unexpected HTTP $CODE checking project $CURSEFORGE_ID" ;;
+            esac
+          fi
+
+          python3 - <<'PY'
+          import json, sys
+          vs = json.load(open("versions.json"))
+          names = {v["name"] for v in vs}
+          targets = json.load(open("targets.json", encoding="utf-8"))["targets"]
+          loader_map = {"forge": "Forge", "neoforge": "NeoForge", "fabric": "Fabric"}
+          want = sorted({t["minecraft"] for t in targets}) \
+               + sorted({loader_map[t["loader"]] for t in targets}) \
+               + sorted({f"Java {t['java']}" for t in targets})
+          missing = [w for w in want if w not in names]
+          for w in want:
+              print(f'  {"OK  " if w in names else "MISS"}  {w}')
+          if missing:
+              print(f'::warning::CurseForge version table missing: {", ".join(missing)}')
+          PY
