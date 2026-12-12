@@ -22,6 +22,7 @@ public final class ModernUiConfigStore {
     private static final String KEY_BACKDROP_BLUR = "backdropBlurEnabled";
     private static final String KEY_SURFACE_OPACITY = "surfaceOpacity";
     private static final String KEY_CORNER_RADIUS = "cornerRadius";
+    private static final String KEY_ICON_STYLE = "iconStyle";
 
     private static volatile Path configPath = Path.of("config", "mcphonemodernui-client.properties");
 
@@ -33,13 +34,21 @@ public final class ModernUiConfigStore {
             boolean hostScreenSheenEnabled,
             boolean backdropBlurEnabled,
             float surfaceOpacity,
-            int cornerRadius
+            int cornerRadius,
+            String iconStyleId
     ) {
-        public static final Snapshot DEFAULTS = new Snapshot("m3_pixel_cobalt", true, true, true, 0.72f, 7);
+        public static final Snapshot DEFAULTS = new Snapshot(
+                "m3_pixel_cobalt", true, true, true, 0.72f, 7, "material_you");
 
         public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled, boolean backdropBlurEnabled) {
             this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
-                    DEFAULTS.surfaceOpacity(), DEFAULTS.cornerRadius());
+                    DEFAULTS.surfaceOpacity(), DEFAULTS.cornerRadius(), DEFAULTS.iconStyleId());
+        }
+
+        public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled,
+                        boolean backdropBlurEnabled, float surfaceOpacity, int cornerRadius) {
+            this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
+                    surfaceOpacity, cornerRadius, DEFAULTS.iconStyleId());
         }
     }
 
@@ -72,7 +81,9 @@ public final class ModernUiConfigStore {
         boolean blur = parseBoolean(props.getProperty(KEY_BACKDROP_BLUR), Snapshot.DEFAULTS.backdropBlurEnabled());
         float opacity = clampFloat(parseFloat(props.getProperty(KEY_SURFACE_OPACITY), Snapshot.DEFAULTS.surfaceOpacity()), 0.35f, 1.0f);
         int radius = clampInt(parseInt(props.getProperty(KEY_CORNER_RADIUS), Snapshot.DEFAULTS.cornerRadius()), 0, 12);
-        return new Snapshot(themeId, hostAero, sheen, blur, opacity, radius);
+        String iconStyle = props.getProperty(KEY_ICON_STYLE, Snapshot.DEFAULTS.iconStyleId()).trim();
+        if (iconStyle.isEmpty()) iconStyle = Snapshot.DEFAULTS.iconStyleId();
+        return new Snapshot(themeId, hostAero, sheen, blur, opacity, radius, iconStyle);
     }
 
     public static void save(Snapshot snapshot) {
@@ -85,6 +96,7 @@ public final class ModernUiConfigStore {
         props.setProperty(KEY_BACKDROP_BLUR, Boolean.toString(snapshot.backdropBlurEnabled()));
         props.setProperty(KEY_SURFACE_OPACITY, String.format(java.util.Locale.ROOT, "%.2f", snapshot.surfaceOpacity()));
         props.setProperty(KEY_CORNER_RADIUS, Integer.toString(snapshot.cornerRadius()));
+        props.setProperty(KEY_ICON_STYLE, snapshot.iconStyleId() == null ? Snapshot.DEFAULTS.iconStyleId() : snapshot.iconStyleId());
 
         try {
             Path parent = path.toAbsolutePath().getParent();

@@ -31,8 +31,12 @@ import com.mcphone.modernui.api.page.ModernPhonePage;
 import com.mcphone.modernui.api.page.ModernSubPage;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
+import com.mcphone.modernui.api.theme.ModernIconStyle;
 import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
+import com.mcphone.modernui.api.render.ModernUiIcon;
+import com.mcphone.modernui.client.render.FunctionalIconAtlas;
+import com.mcphone.modernui.client.render.ModernAppIconRenderer;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
 import com.mcphone.modernui.api.widget.AeroColumn;
 import com.mcphone.modernui.api.widget.AeroResponsiveLayout;
@@ -80,6 +84,7 @@ public final class ModernUiSelfTest {
             testExternalModernUiBridge();
             testSystemAccentBridge();
             testConfigPersistence();
+            testModernAppIcons();
             testSmoothValue();
             testLayoutsAndScroll();
             testNewComponents();
@@ -206,6 +211,7 @@ public final class ModernUiSelfTest {
         ModernUiHostConfig.setBackdropBlurEnabled(false);
         ModernUiHostConfig.setSurfaceOpacity(0.55f);
         ModernUiHostConfig.setCornerRadius(11);
+        ModernUiHostConfig.setIconStyle(ModernIconStyle.COLORFUL_MODERN);
 
         ModernUiThemeRegistry.applyPersistedTheme(AeroPalette.PIXEL_COBALT.id());
         ModernUiHostConfig.reload();
@@ -216,6 +222,62 @@ public final class ModernUiSelfTest {
         assertTrue(!ModernUiHostConfig.isBackdropBlurEnabled(), "重启后应恢复 backdropBlurEnabled=false");
         assertTrue(Math.abs(ModernUiHostConfig.getSurfaceOpacity() - 0.55f) < 0.02f, "重启后应恢复 surfaceOpacity=0.55");
         assertTrue(ModernUiHostConfig.getCornerRadius() == 11, "重启后应恢复 cornerRadius=11");
+        assertTrue(ModernUiHostConfig.getIconStyle() == ModernIconStyle.COLORFUL_MODERN,
+                "重启后应恢复 iconStyle=colorful_modern");
+        ModernUiHostConfig.setIconStyle(ModernIconStyle.MATERIAL_YOU);
+    }
+
+    private static void testModernAppIcons() {
+        assertTrue(ModernAppIconRenderer.resolveGlyph("mcphone:camera") == ModernAppIconRenderer.GlyphKind.CAMERA,
+                "应解析内置相机图标");
+        assertTrue(ModernAppIconRenderer.resolveGlyph("mcphone:reader") == ModernAppIconRenderer.GlyphKind.READER,
+                "应解析内置阅读图标");
+        assertTrue(ModernAppIconRenderer.resolveGlyph("mcphoneonlinereader:reader") == ModernAppIconRenderer.GlyphKind.ONLINE_READER,
+                "应解析在线阅读专属图标");
+        assertTrue(ModernAppIconRenderer.resolveGlyph("mcphonebrowser:browser") == ModernAppIconRenderer.GlyphKind.BROWSER_ADDON,
+                "应解析浏览器扩展专属图标");
+        assertTrue(ModernAppIconRenderer.resolveGlyph("mcphonemodernui:showcase") == ModernAppIconRenderer.GlyphKind.MODERN_UI,
+                "应解析现代化 UI 图标");
+        assertTrue(ModernAppIconRenderer.resolveGlyph("thirdparty:custom_app") == null,
+                "未知第三方 App 应返回 null 走自适应底板");
+
+        // 校验全部 18 套 64x64 SDF 符号：非空、非全满、边缘留白干净、无 NaN
+        for (ModernAppIconRenderer.GlyphKind kind : ModernAppIconRenderer.GlyphKind.values()) {
+            int lit = 0;
+            int total = 64 * 64;
+            for (int py = 0; py < 64; py++) {
+                for (int px = 0; px < 64; px++) {
+                    double a = ModernAppIconRenderer.sampleGlyphAlpha(kind, px, py);
+                    assertTrue(!Double.isNaN(a) && a >= 0.0 && a <= 1.0, "SDF 采样值越界: " + kind);
+                    if (a > 0.5) lit++;
+                }
+            }
+            double ratio = lit / (double) total;
+            assertTrue(ratio >= 0.05 && ratio <= 0.55,
+                    "图标 " + kind + " 像素覆盖率异常: " + String.format("%.3f", ratio));
+            double corner = ModernAppIconRenderer.sampleGlyphAlpha(kind, 1, 1);
+            assertTrue(corner < 0.05, "图标 " + kind + " 角落应保持透明留白");
+        }
+
+        // 校验全部 40 枚内置功能图标图集（覆盖在线阅读 22 枚 + 通用 UI 18 枚）
+        assertTrue(ModernUiIcon.values().length == 40, "内置功能图标应为 40 枚");
+        assertTrue(ModernUiIcon.byName("CHEV_L") == ModernUiIcon.CHEVRON_LEFT, "应支持 CHEV_L 别名");
+        assertTrue(ModernUiIcon.byName("rss") == ModernUiIcon.RSS, "应支持忽略大小写查找");
+        for (ModernUiIcon icon : ModernUiIcon.values()) {
+            int lit = 0;
+            for (int py = 0; py < FunctionalIconAtlas.CELL_SIZE; py++) {
+                for (int px = 0; px < FunctionalIconAtlas.CELL_SIZE; px++) {
+                    double a = FunctionalIconAtlas.sampleIconAlpha(icon, px, py);
+                    assertTrue(!Double.isNaN(a) && a >= 0.0 && a <= 1.0, "功能图标 SDF 越界: " + icon);
+                    if (a > 0.5) lit++;
+                }
+            }
+            double ratio = lit / (double) (FunctionalIconAtlas.CELL_SIZE * FunctionalIconAtlas.CELL_SIZE);
+            assertTrue(ratio >= 0.03 && ratio <= 0.62,
+                    "功能图标 " + icon + " 像素覆盖率异常: " + String.format("%.3f", ratio));
+            double corner = FunctionalIconAtlas.sampleIconAlpha(icon, 1, 1);
+            assertTrue(corner < 0.05, "功能图标 " + icon + " 角落应保持透明留白");
+        }
     }
 
     private static void testSmoothValue() {

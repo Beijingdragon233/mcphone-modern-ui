@@ -1,5 +1,6 @@
 package com.mcphone.modernui.api.config;
 
+import com.mcphone.modernui.api.theme.ModernIconStyle;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 
 /**
@@ -15,6 +16,7 @@ public final class ModernUiHostConfig {
     private static volatile boolean backdropBlurEnabled = ModernUiConfigStore.Snapshot.DEFAULTS.backdropBlurEnabled();
     private static volatile float surfaceOpacity = ModernUiConfigStore.Snapshot.DEFAULTS.surfaceOpacity();
     private static volatile int cornerRadius = ModernUiConfigStore.Snapshot.DEFAULTS.cornerRadius();
+    private static volatile ModernIconStyle iconStyle = ModernIconStyle.fromId(ModernUiConfigStore.Snapshot.DEFAULTS.iconStyleId());
 
     private ModernUiHostConfig() {}
 
@@ -28,6 +30,7 @@ public final class ModernUiHostConfig {
             backdropBlurEnabled = snap.backdropBlurEnabled();
             surfaceOpacity = snap.surfaceOpacity();
             cornerRadius = snap.cornerRadius();
+            iconStyle = ModernIconStyle.fromId(snap.iconStyleId());
             loaded = true;
             ModernUiThemeRegistry.applyPersistedTheme(snap.themeId());
         }
@@ -106,6 +109,26 @@ public final class ModernUiHostConfig {
         persistCurrent();
     }
 
+    /** 桌面与文件夹 App 图标默认样式（莫奈统一 / 多彩现代 / 液态毛玻璃 / 原版）。 */
+    public static ModernIconStyle getIconStyle() {
+        ensureLoaded();
+        return iconStyle;
+    }
+
+    public static void setIconStyle(ModernIconStyle style) {
+        ensureLoaded();
+        ModernIconStyle resolved = style == null ? ModernIconStyle.MATERIAL_YOU : style;
+        if (iconStyle == resolved) return;
+        iconStyle = resolved;
+        persistCurrent();
+    }
+
+    public static ModernIconStyle cycleIconStyle() {
+        ModernIconStyle next = getIconStyle().next();
+        setIconStyle(next);
+        return next;
+    }
+
     public static void persistCurrent() {
         if (!loaded) return;
         String activeId = ModernUiThemeRegistry.activeIdWithoutSaving();
@@ -115,7 +138,8 @@ public final class ModernUiHostConfig {
                 hostScreenSheenEnabled,
                 backdropBlurEnabled,
                 surfaceOpacity,
-                cornerRadius
+                cornerRadius,
+                iconStyle.id()
         ));
     }
 }

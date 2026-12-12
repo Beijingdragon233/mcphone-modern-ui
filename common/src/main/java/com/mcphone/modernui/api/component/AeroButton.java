@@ -2,12 +2,13 @@ package com.mcphone.modernui.api.component;
 
 import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.api.render.AeroGraphics;
+import com.mcphone.modernui.api.render.ModernUiIcon;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
 
 import java.util.function.Supplier;
 
 /**
- * Win7 Aero 光泽按钮（Glossy Button）。
+ * 现代化按钮（支持纯文字、纯图标或图标+文字组合）。
  */
 public class AeroButton extends AbstractModernWidget {
 
@@ -16,6 +17,8 @@ public class AeroButton extends AbstractModernWidget {
     private boolean accent;
     private boolean pressed;
     private int fixedHeight = 18;
+    private ModernUiIcon icon;
+    private int iconSize = ModernUiIcon.DEFAULT_SIZE;
 
     public AeroButton(String label, Runnable onClick) {
         this(() -> label, onClick);
@@ -36,6 +39,16 @@ public class AeroButton extends AbstractModernWidget {
         return this;
     }
 
+    public AeroButton icon(ModernUiIcon icon) {
+        this.icon = icon;
+        return this;
+    }
+
+    public AeroButton iconSize(int iconSize) {
+        this.iconSize = Math.max(6, iconSize);
+        return this;
+    }
+
     @Override public int preferredHeight(int availableWidth) { return fixedHeight; }
     @Override public boolean focusable() { return enabled; }
 
@@ -46,11 +59,6 @@ public class AeroButton extends AbstractModernWidget {
         float hover = updateHover(hov, g.deltaSeconds());
         g.drawGlossyButton(x, y, width, height, hover, pressed, enabled, accent);
 
-        int padX = width >= 48 ? 8 : (width >= 26 ? 4 : 2);
-        String label = g.ellipsize(labelSupplier.get(), Math.max(0, width - padX));
-        int textW = g.font().width(label);
-        int tx = x + (width - textW) / 2;
-        int ty = y + (height - g.font().lineHeight) / 2 + (pressed && !g.theme().isMaterialExpressive() ? 1 : 0);
         int textColor;
         if (!enabled) {
             textColor = g.palette().textDisabled();
@@ -60,7 +68,31 @@ public class AeroButton extends AbstractModernWidget {
         } else {
             textColor = g.palette().textPrimary();
         }
-        g.drawTextWithHalo(label, tx, ty, textColor);
+
+        int pressShift = (pressed && !g.theme().isMaterialExpressive()) ? 1 : 0;
+        String rawLabel = labelSupplier.get();
+        boolean hasText = rawLabel != null && !rawLabel.isEmpty();
+        if (icon != null && !hasText) {
+            int sz = Math.min(iconSize, Math.max(6, Math.min(width, height) - 4));
+            g.drawIcon(icon, x + (width - sz) / 2, y + (height - sz) / 2 + pressShift, sz, textColor);
+            return;
+        }
+
+        int padX = width >= 48 ? 8 : (width >= 26 ? 4 : 2);
+        int iconReserve = (icon != null) ? (iconSize + 3) : 0;
+        String label = g.ellipsize(rawLabel, Math.max(0, width - padX - iconReserve));
+        int textW = g.font().width(label);
+        int contentW = textW + (icon != null && textW > 0 ? iconReserve : (icon != null ? iconSize : 0));
+        int startX = x + (width - contentW) / 2;
+        if (icon != null) {
+            int sz = Math.min(iconSize, Math.max(6, height - 4));
+            g.drawIcon(icon, startX, y + (height - sz) / 2 + pressShift, sz, textColor);
+            startX += sz + 3;
+        }
+        if (textW > 0) {
+            int ty = y + (height - g.font().lineHeight) / 2 + pressShift;
+            g.drawTextWithHalo(label, startX, ty, textColor);
+        }
     }
 
     @Override

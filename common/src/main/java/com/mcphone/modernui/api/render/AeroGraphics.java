@@ -486,6 +486,18 @@ public final class AeroGraphics {
         g.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
     }
 
+    /** 绘制 64×64 高清抗锯齿内置功能图标（任意尺寸平滑缩放、任意颜色着色）。 */
+    public void drawIcon(ModernUiIcon icon, int x, int y, int size, int color) {
+        if (icon == null || size <= 0) return;
+        icon.draw(this, x, y, size, color);
+    }
+
+    /** 以 (cx, cy) 为中心绘制内置高清功能图标。 */
+    public void drawIconCentered(ModernUiIcon icon, int cx, int cy, int size, int color) {
+        if (icon == null || size <= 0) return;
+        icon.drawCentered(this, cx, cy, size, color);
+    }
+
     public void drawDropShadow(int x, int y, int w, int h, int spread) {
         GuiGraphicsExtractor g = raw();
         for (int i = 1; i <= spread; i++) {

@@ -22,6 +22,10 @@
   "mcphonemodernui.theme.aero_graphite": "Graphite Night",
   "mcphonemodernui.theme.system_accent": "System (%s)",
   "mcphonemodernui.theme.modernui_synced": "Modern UI Sync",
+  "mcphonemodernui.icon_style.material_you": "Material You",
+  "mcphonemodernui.icon_style.colorful_modern": "Colorful Modern",
+  "mcphonemodernui.icon_style.glass_aero": "Liquid Glass",
+  "mcphonemodernui.icon_style.vanilla": "Vanilla Icons",
 
   "mcphonemodernui.quick.tile.theme": "Theme",
   "mcphonemodernui.quick.tile.blur": "Blur",
@@ -72,6 +76,8 @@
   "mcphonemodernui.showcase.controls.sheen_off": "Disabled ambient glow",
   "mcphonemodernui.showcase.controls.opacity": "Surface Opacity (Low = Glassy)",
   "mcphonemodernui.showcase.controls.radius": "Corner Radius (0-12px)",
+  "mcphonemodernui.showcase.controls.icon_style": "Home Icon Style",
+  "mcphonemodernui.showcase.controls.icon_style_changed": "Icon style: %s",
 
   "mcphonemodernui.showcase.input.title": "Input Guard Test (Clipboard/Selection)",
   "mcphonemodernui.showcase.input.placeholder": "Type and press Enter...",

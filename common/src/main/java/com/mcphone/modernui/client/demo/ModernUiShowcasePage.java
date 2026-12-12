@@ -23,6 +23,7 @@ import com.mcphone.modernui.api.overlay.AeroBottomSheet;
 import com.mcphone.modernui.api.overlay.AeroDialog;
 import com.mcphone.modernui.api.page.ModernPhonePage;
 import com.mcphone.modernui.api.page.ModernSubPage;
+import com.mcphone.modernui.api.theme.ModernIconStyle;
 import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 import com.mcphone.modernui.api.widget.AeroColumn;
@@ -157,6 +158,24 @@ public final class ModernUiShowcasePage extends ModernPhonePage {
                 initialRadiusNorm, v -> {
             int r = Math.round(v * 12f);
             ModernUiHostConfig.setCornerRadius(r);
+        }));
+
+        ModernIconStyle[] iconStyles = ModernIconStyle.values();
+        List<String> iconStyleLabels = List.of(
+                ModernIconStyle.MATERIAL_YOU.displayName(),
+                ModernIconStyle.COLORFUL_MODERN.displayName(),
+                ModernIconStyle.GLASS_AERO.displayName(),
+                ModernIconStyle.VANILLA.displayName()
+        );
+        controlsCard.add(new AeroDropdown(
+                tr("mcphonemodernui.showcase.controls.icon_style", "桌面图标样式"),
+                iconStyleLabels,
+                ModernUiHostConfig.getIconStyle().ordinal()
+        ).host(this).onSelected((idx, label) -> {
+            if (idx >= 0 && idx < iconStyles.length) {
+                ModernUiHostConfig.setIconStyle(iconStyles[idx]);
+                showToast(tr("mcphonemodernui.showcase.controls.icon_style_changed", "图标样式: %s", label));
+            }
         }));
 
         // 4. 输入框防误触测试卡片

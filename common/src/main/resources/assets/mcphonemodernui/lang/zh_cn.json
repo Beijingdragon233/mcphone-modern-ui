@@ -22,6 +22,10 @@
   "mcphonemodernui.theme.aero_graphite": "石墨暗夜",
   "mcphonemodernui.theme.system_accent": "系统配色 (%s)",
   "mcphonemodernui.theme.modernui_synced": "Modern UI 联动",
+  "mcphonemodernui.icon_style.material_you": "莫奈统一",
+  "mcphonemodernui.icon_style.colorful_modern": "多彩现代",
+  "mcphonemodernui.icon_style.glass_aero": "液态毛玻璃",
+  "mcphonemodernui.icon_style.vanilla": "原版图标",
 
   "mcphonemodernui.quick.tile.theme": "主题",
   "mcphonemodernui.quick.tile.blur": "毛玻璃",
@@ -72,6 +76,8 @@
   "mcphonemodernui.showcase.controls.sheen_off": "已关闭氛围光晕",
   "mcphonemodernui.showcase.controls.opacity": "界面实体度 (低=更通透)",
   "mcphonemodernui.showcase.controls.radius": "卡片圆角弧度 (0-12px)",
+  "mcphonemodernui.showcase.controls.icon_style": "桌面图标样式",
+  "mcphonemodernui.showcase.controls.icon_style_changed": "图标样式: %s",
 
   "mcphonemodernui.showcase.input.title": "输入防误触测试 (支持剪贴板/选区)",
   "mcphonemodernui.showcase.input.placeholder": "输入文字按回车...",
