@@ -56,7 +56,7 @@
   - `ImBlockerBridge`：零配置对接 **IMBlocker 7.x** 原生 `FocusContainer` / `FocusableWidget`（并自动回退兼容旧版 IMBlocker / IngameIME），无需玩家手动改白名单即可在 `AeroTextField` / `AeroTextArea` 内正常呼出中文输入法。
 - **全局主题与软联动**：
   - 内置 5 套 Material 3 Expressive 莫奈主题 + 怀旧 Win7 Aero 预设，支持通过 `META-INF/services/com.mcphone.modernui.api.theme.ModernUiThemeProvider` SPI 扩展自定义主题。
-  - `SystemAccentBridge` 自动读取系统主题色与明暗模式；`ModernUiExternalBridge` 在安装 Modern UI (icyllis) 时自动联动配色与配置（含客户端就绪守卫与 Modern UI 3.14 兼容）。
+  - `SystemAccentBridge` 提供零进程调用的 `SystemAccentProvider` SPI（安装可选扩展 **325的神秘妙妙库 (`lib325`)** 后自动读取系统主题色与明暗模式）；`ModernUiExternalBridge` 在安装 Modern UI (icyllis) 时自动联动配色与配置（含客户端就绪守卫与 Modern UI 3.14 兼容）。
 
 ---
 

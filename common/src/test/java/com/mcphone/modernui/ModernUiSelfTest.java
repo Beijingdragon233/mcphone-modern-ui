@@ -6,6 +6,7 @@ import com.mcphone.modernui.api.compat.ImBlockerBridge;
 import com.mcphone.modernui.api.compat.ModernUiExternalBridge;
 import com.mcphone.modernui.api.compat.SystemAccentBridge;
 import com.mcphone.modernui.api.compat.SystemAccentData;
+import com.mcphone.modernui.api.compat.SystemAccentProvider;
 import com.mcphone.modernui.api.component.AeroBottomNavBar;
 import com.mcphone.modernui.api.component.AeroButton;
 import com.mcphone.modernui.api.component.AeroCard;
@@ -156,31 +157,46 @@ public final class ModernUiSelfTest {
     }
 
     private static void testSystemAccentBridge() {
-        Integer parsedAccent = SystemAccentBridge.parseWindowsDwmAccentAbgr(
-                "    AccentColor    REG_DWORD    0xffd47800\n");
-        assertTrue(parsedAccent != null && parsedAccent == 0xFF0078D4,
-                "Windows ABGR 转换应为 #0078D4，实际 " + parsedAccent);
+        assertTrue(!SystemAccentBridge.hasProvider(), "本体默认不应内置系统进程探针提供者");
+        SystemAccentData baseline = SystemAccentBridge.refresh();
+        assertTrue(!baseline.available(), "未注册外部提供者时应安全返回不可用");
 
-        Integer parsedColorization = SystemAccentBridge.parseWindowsDwmColorizationArgb(
-                "    ColorizationColor    REG_DWORD    0xc40078d4\n");
-        assertTrue(parsedColorization != null && parsedColorization == 0xFF0078D4,
-                "Windows ColorizationColor 应为 #0078D4");
+        SystemAccentProvider lowPriority = new SystemAccentProvider() {
+            @Override public SystemAccentData detect() {
+                return new SystemAccentData(true, "mock-low", 0xFF336699, false);
+            }
+            @Override public String id() { return "test-low"; }
+            @Override public int priority() { return 1; }
+        };
+        SystemAccentProvider highPriority = new SystemAccentProvider() {
+            @Override public SystemAccentData detect() {
+                return new SystemAccentData(true, "windows", 0xFF0078D4, true);
+            }
+            @Override public String id() { return "test-high"; }
+            @Override public int priority() { return 10; }
+        };
 
-        assertTrue(Boolean.TRUE.equals(SystemAccentBridge.parseWindowsLightTheme(
-                "    AppsUseLightTheme    REG_DWORD    0x1\n")), "0x1 应识别为浅色模式");
-        assertTrue(Boolean.FALSE.equals(SystemAccentBridge.parseWindowsLightTheme(
-                "    AppsUseLightTheme    REG_DWORD    0x0\n")), "0x0 应识别为深色模式");
+        try {
+            SystemAccentBridge.registerProvider(lowPriority);
+            SystemAccentBridge.registerProvider(highPriority);
+            assertTrue(SystemAccentBridge.hasProvider(), "注册扩展后 hasProvider 应返回 true");
 
-        SystemAccentData mockSys = new SystemAccentData(true, "windows", 0xFF0078D4, true);
-        ModernUiTheme built = SystemAccentBridge.buildSystemTheme(mockSys);
-        assertTrue(SystemAccentBridge.SYSTEM_THEME_ID.equals(built.id()), "系统主题 ID 应为 system_accent");
-        assertTrue(built.palette().isLightTheme(), "浅色系统数据应生成浅色主题");
+            SystemAccentData live = SystemAccentBridge.refresh();
+            assertTrue(live.available() && live.accentColor() == 0xFF0078D4 && live.lightMode(),
+                    "应优先采用高优先级提供者返回的配色快照");
 
-        SystemAccentData live = SystemAccentBridge.refresh();
-        System.out.println("Live system accent: available=" + live.available()
-                + ", platform=" + live.platform()
-                + ", color=" + live.accentHex()
-                + ", mode=" + live.modeLabel());
+            ModernUiTheme built = SystemAccentBridge.buildSystemTheme(live);
+            assertTrue(SystemAccentBridge.SYSTEM_THEME_ID.equals(built.id()), "系统主题 ID 应为 system_accent");
+            assertTrue(built.palette().isLightTheme(), "浅色系统数据应生成浅色主题");
+            assertTrue(SystemAccentBridge.applySystemTheme(), "注册扩展后 applySystemTheme 应成功");
+            assertTrue(SystemAccentBridge.SYSTEM_THEME_ID.equals(ModernUiThemeRegistry.active().id()),
+                    "applySystemTheme 后激活主题应切换为 system_accent");
+        } finally {
+            SystemAccentBridge.unregisterProvider(lowPriority);
+            SystemAccentBridge.unregisterProvider(highPriority);
+            SystemAccentBridge.refresh();
+        }
+        assertTrue(!SystemAccentBridge.hasProvider(), "注销后应恢复无提供者状态");
     }
 
     private static void testConfigPersistence() {

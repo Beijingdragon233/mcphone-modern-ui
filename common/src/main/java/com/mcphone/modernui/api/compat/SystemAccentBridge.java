@@ -6,34 +6,60 @@ import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 import com.mcphone.modernui.api.theme.VisualStyle;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.Locale;
-import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.ServiceLoader;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 操作系统动态配色读取桥（零外部原生依赖，支持 Windows / macOS / Linux）。
+ * 操作系统动态配色桥（纯 Java SPI 宿主，零外部进程调用）。
  *
- * <ul>
- *   <li>Windows：读取 {@code HKCU\Software\Microsoft\Windows\DWM\AccentColor}（ABGR 转 RGB，回退
- *       {@code ColorizationColor}）与 {@code Themes\Personalize\AppsUseLightTheme}。</li>
- *   <li>macOS：读取 {@code AppleAccentColor} 与 {@code AppleInterfaceStyle}。</li>
- *   <li>Linux (GNOME)：读取 {@code gsettings} 的 {@code accent-color} 与 {@code color-scheme}。</li>
- * </ul>
+ * <p>本类自身不执行任何系统命令或本地探针；实际的操作系统配色读取由独立的可选联动模组
+ * （如 325的神秘妙妙库 {@code lib325}）通过 {@link SystemAccentProvider} SPI 提供。
+ * 未安装可选联动模组时，所有方法均安全返回 {@link SystemAccentData#UNAVAILABLE} / {@code false}。</p>
  */
 public final class SystemAccentBridge {
 
     public static final String SYSTEM_THEME_ID = "system_accent";
 
-    private static final Pattern REG_DWORD_PATTERN = Pattern.compile("REG_DWORD\\s+0x([0-9A-Fa-f]+)");
-    private static final long CMD_TIMEOUT_MS = 1200L;
-
+    private static final List<SystemAccentProvider> REGISTERED_PROVIDERS = new CopyOnWriteArrayList<>();
+    private static volatile List<SystemAccentProvider> serviceLoaderProviders;
     private static volatile SystemAccentData cached;
 
     private SystemAccentBridge() {}
+
+    /**
+     * 编程式注册系统配色提供者（适合可选联动模组在客户端入口显式注册）。
+     *
+     * <p>若已有相同 {@link SystemAccentProvider#id()} 的提供者，将替换为最新实例。</p>
+     */
+    public static void registerProvider(SystemAccentProvider provider) {
+        Objects.requireNonNull(provider, "provider");
+        String id = provider.id();
+        REGISTERED_PROVIDERS.removeIf(existing -> existing == provider
+                || (id != null && !id.isEmpty() && id.equals(existing.id())));
+        REGISTERED_PROVIDERS.add(provider);
+        cached = null;
+    }
+
+    /** 注销已注册的系统配色提供者（用于测试或热卸载）。 */
+    public static boolean unregisterProvider(SystemAccentProvider provider) {
+        if (provider == null) return false;
+        boolean removed = REGISTERED_PROVIDERS.remove(provider);
+        if (removed) {
+            cached = null;
+        }
+        return removed;
+    }
+
+    /** 当前是否已检测到至少一个可用的 {@link SystemAccentProvider} 扩展提供者。 */
+    public static boolean hasProvider() {
+        return !collectProviders().isEmpty();
+    }
 
     /** 获取已缓存的系统配色快照（首次调用自动探测）。 */
     public static SystemAccentData currentData() {
@@ -44,9 +70,9 @@ public final class SystemAccentBridge {
         return snap;
     }
 
-    /** 立即重新从操作系统读取最新系统配色与深浅色模式，并更新 {@value #SYSTEM_THEME_ID} 主题。 */
+    /** 通过已注册的 {@link SystemAccentProvider} 重新读取系统配色，并更新 {@value #SYSTEM_THEME_ID} 主题。 */
     public static SystemAccentData refresh() {
-        SystemAccentData detected = detectNow();
+        SystemAccentData detected = detectFromProviders();
         cached = detected;
         if (detected.available()) {
             ModernUiThemeRegistry.registerOrReplace(buildSystemTheme(detected));
@@ -54,8 +80,16 @@ public final class SystemAccentBridge {
         return detected;
     }
 
-    /** 在后台守护线程异步刷新系统配色（避免阻塞渲染帧）。 */
+    /**
+     * 在后台守护线程异步刷新系统配色（避免阻塞渲染帧）。
+     *
+     * <p>若未安装任何 {@link SystemAccentProvider} 扩展，则不创建后台线程，直接返回。</p>
+     */
     public static void refreshAsync() {
+        if (!hasProvider()) {
+            cached = SystemAccentData.UNAVAILABLE;
+            return;
+        }
         Thread t = new Thread(SystemAccentBridge::refresh, "mcphone-modernui-sysaccent");
         t.setDaemon(true);
         t.start();
@@ -79,7 +113,7 @@ public final class SystemAccentBridge {
         };
     }
 
-    /** 刷新并立即切换全局主题为操作系统当前配色；若读取失败返回 false。 */
+    /** 刷新并立即切换全局主题为操作系统当前配色；若未安装扩展或读取失败返回 false。 */
     public static boolean applySystemTheme() {
         SystemAccentData data = refresh();
         if (!data.available()) {
@@ -89,176 +123,66 @@ public final class SystemAccentBridge {
         return ModernUiThemeRegistry.setActive(SYSTEM_THEME_ID);
     }
 
-    private static SystemAccentData detectNow() {
-        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        if (os.contains("win")) {
-            return detectWindows();
-        }
-        if (os.contains("mac") || os.contains("darwin")) {
-            return detectMacOs();
-        }
-        if (os.contains("nix") || os.contains("nux") || os.contains("aix")) {
-            return detectLinux();
+    private static SystemAccentData detectFromProviders() {
+        List<SystemAccentProvider> providers = collectProviders();
+        for (SystemAccentProvider provider : providers) {
+            try {
+                SystemAccentData data = provider.detect();
+                if (data != null && data.available()) {
+                    return data;
+                }
+            } catch (Throwable ignored) {
+                // 单个外部提供者异常不应影响主流程
+            }
         }
         return SystemAccentData.UNAVAILABLE;
     }
 
-    // ===== Windows =====
-
-    private static SystemAccentData detectWindows() {
-        String accentOut = runCommand("reg", "query",
-                "HKCU\\Software\\Microsoft\\Windows\\DWM", "/v", "AccentColor");
-        Integer accentRgb = parseWindowsDwmAccentAbgr(accentOut);
-        if (isNullOrBlack(accentRgb)) {
-            String menuOut = runCommand("reg", "query",
-                    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", "/v", "AccentColorMenu");
-            Integer menuRgb = parseWindowsDwmAccentAbgr(menuOut);
-            if (!isNullOrBlack(menuRgb)) accentRgb = menuRgb;
+    private static List<SystemAccentProvider> collectProviders() {
+        List<SystemAccentProvider> spi = loadServiceProviders();
+        if (REGISTERED_PROVIDERS.isEmpty() && spi.isEmpty()) {
+            return List.of();
         }
-        if (isNullOrBlack(accentRgb)) {
-            String colorOut = runCommand("reg", "query",
-                    "HKCU\\Software\\Microsoft\\Windows\\DWM", "/v", "ColorizationColor");
-            Integer colorRgb = parseWindowsDwmColorizationArgb(colorOut);
-            if (!isNullOrBlack(colorRgb)) accentRgb = colorRgb;
-        }
-
-        String themeOut = runCommand("reg", "query",
-                "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                "/v", "AppsUseLightTheme");
-        Boolean light = parseWindowsLightTheme(themeOut);
-
-        if (accentRgb == null && light == null) {
-            return SystemAccentData.UNAVAILABLE;
-        }
-        int rgb = accentRgb != null ? (0xFF000000 | (accentRgb & 0x00FFFFFF)) : 0xFF0078D4;
-        boolean isLight = light != null && light;
-        return new SystemAccentData(true, "windows", rgb, isLight);
-    }
-
-    private static boolean isNullOrBlack(Integer argb) {
-        return argb == null || (argb & 0x00FFFFFF) == 0;
-    }
-
-    /**
-     * 解析 Windows {@code DWM\AccentColor} 输出（REG_DWORD 为 0xAABBGGRR 小端序，转换为 0xFFRRGGBB）。
-     */
-    public static Integer parseWindowsDwmAccentAbgr(String regOutput) {
-        Long dword = parseFirstRegDword(regOutput);
-        if (dword == null) return null;
-        int abgr = (int) (dword & 0xFFFFFFFFL);
-        int r = abgr & 0xFF;
-        int g = (abgr >>> 8) & 0xFF;
-        int b = (abgr >>> 16) & 0xFF;
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
-    }
-
-    /**
-     * 解析 Windows {@code DWM\ColorizationColor} 输出（REG_DWORD 为 0xAARRGGBB）。
-     */
-    public static Integer parseWindowsDwmColorizationArgb(String regOutput) {
-        Long dword = parseFirstRegDword(regOutput);
-        if (dword == null) return null;
-        return 0xFF000000 | (int) (dword & 0x00FFFFFFL);
-    }
-
-    /** 解析 Windows {@code AppsUseLightTheme}（0x1 = 浅色，0x0 = 深色）。 */
-    public static Boolean parseWindowsLightTheme(String regOutput) {
-        Long dword = parseFirstRegDword(regOutput);
-        if (dword == null) return null;
-        return dword != 0L;
-    }
-
-    private static Long parseFirstRegDword(String text) {
-        if (text == null || text.isEmpty()) return null;
-        Matcher m = REG_DWORD_PATTERN.matcher(text);
-        if (!m.find()) return null;
-        try {
-            return Long.parseLong(m.group(1), 16);
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    // ===== macOS =====
-
-    private static SystemAccentData detectMacOs() {
-        String style = runCommand("defaults", "read", "-g", "AppleInterfaceStyle");
-        boolean light = style == null || !style.toLowerCase(Locale.ROOT).contains("dark");
-        String accentRaw = runCommand("defaults", "read", "-g", "AppleAccentColor");
-        int rgb = 0xFF0A84FF; // macOS 默认蓝
-        if (accentRaw != null) {
-            String trimmed = accentRaw.trim();
-            rgb = switch (trimmed) {
-                case "-1" -> 0xFF8E8E93; // Graphite
-                case "0" -> 0xFFFF3B30;  // Red
-                case "1" -> 0xFFFF9500;  // Orange
-                case "2" -> 0xFFFFCC00;  // Yellow
-                case "3" -> 0xFF34C759;  // Green
-                case "4" -> 0xFF007AFF;  // Blue
-                case "5" -> 0xFFAF52DE;  // Purple
-                case "6" -> 0xFFFF2D55;  // Pink
-                default -> rgb;
-            };
-        }
-        return new SystemAccentData(true, "macos", rgb, light);
-    }
-
-    // ===== Linux (GNOME) =====
-
-    private static SystemAccentData detectLinux() {
-        String scheme = runCommand("gsettings", "get", "org.gnome.desktop.interface", "color-scheme");
-        String accent = runCommand("gsettings", "get", "org.gnome.desktop.interface", "accent-color");
-        if (scheme == null && accent == null) {
-            return SystemAccentData.UNAVAILABLE;
-        }
-        boolean light = scheme == null || !scheme.toLowerCase(Locale.ROOT).contains("dark");
-        int rgb = 0xFF3584E4; // GNOME Adwaita Blue
-        if (accent != null) {
-            String clean = accent.replace("'", "").trim().toLowerCase(Locale.ROOT);
-            rgb = switch (clean) {
-                case "teal" -> 0xFF2190A4;
-                case "green" -> 0xFF3A944A;
-                case "yellow" -> 0xFFC88800;
-                case "orange" -> 0xFFED5B00;
-                case "red" -> 0xFFE62D42;
-                case "pink" -> 0xFFD56199;
-                case "purple" -> 0xFF9141AC;
-                case "slate" -> 0xFF6F8396;
-                default -> rgb;
-            };
-        }
-        return new SystemAccentData(true, "linux", rgb, light);
-    }
-
-    private static String runCommand(String... cmd) {
-        Process process = null;
-        try {
-            ProcessBuilder pb = new ProcessBuilder(cmd);
-            pb.redirectErrorStream(true);
-            process = pb.start();
-            boolean finished = process.waitFor(CMD_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-            if (!finished) {
-                process.destroyForcibly();
-                return null;
+        Map<String, SystemAccentProvider> merged = new LinkedHashMap<>();
+        for (SystemAccentProvider p : spi) {
+            if (p != null) {
+                merged.put(providerKey(p), p);
             }
-            if (process.exitValue() != 0) {
-                return null;
+        }
+        for (SystemAccentProvider p : REGISTERED_PROVIDERS) {
+            if (p != null) {
+                merged.put(providerKey(p), p);
             }
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(
-                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    sb.append(line).append('\n');
+        }
+        List<SystemAccentProvider> sorted = new ArrayList<>(merged.values());
+        sorted.sort(Comparator.comparingInt(SystemAccentProvider::priority).reversed());
+        return sorted;
+    }
+
+    private static String providerKey(SystemAccentProvider provider) {
+        String id = provider.id();
+        return (id != null && !id.isEmpty()) ? id : provider.getClass().getName();
+    }
+
+    private static List<SystemAccentProvider> loadServiceProviders() {
+        List<SystemAccentProvider> loaded = serviceLoaderProviders;
+        if (loaded != null) {
+            return loaded;
+        }
+        List<SystemAccentProvider> discovered = new ArrayList<>();
+        try {
+            ServiceLoader<SystemAccentProvider> loader = ServiceLoader.load(
+                    SystemAccentProvider.class, SystemAccentBridge.class.getClassLoader());
+            for (SystemAccentProvider provider : loader) {
+                if (provider != null) {
+                    discovered.add(provider);
                 }
             }
-            return sb.toString();
         } catch (Throwable ignored) {
-            return null;
-        } finally {
-            if (process != null && process.isAlive()) {
-                process.destroyForcibly();
-            }
+            // 某些模块化加载器环境可能限制 ServiceLoader，此时可由扩展通过 registerProvider 显式接入
         }
+        loaded = List.copyOf(discovered);
+        serviceLoaderProviders = loaded;
+        return loaded;
     }
 }

@@ -46,9 +46,9 @@
   "mcphonemodernui.showcase.theme.switched": "已切换: %s",
   "mcphonemodernui.showcase.theme.follow_system": "跟随系统配色",
   "mcphonemodernui.showcase.theme.system_synced": "已同步系统色 %s (%s)",
-  "mcphonemodernui.showcase.theme.system_failed": "未能读取当前系统配色",
+  "mcphonemodernui.showcase.theme.system_failed": "未检测到系统配色（需安装可选扩展 325的神秘妙妙库）",
   "mcphonemodernui.showcase.theme.system_status": "系统配色: %s · %s (%s)",
-  "mcphonemodernui.showcase.theme.system_none": "系统配色: 未检测到",
+  "mcphonemodernui.showcase.theme.system_none": "系统配色: 未安装 325的神秘妙妙库",
   "mcphonemodernui.showcase.open_lab": "组件实验室 (弹窗/抽屉/导航)",
 
   "mcphonemodernui.showcase.bridge.title": "Modern UI (icyllis) 联动",

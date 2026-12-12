@@ -46,9 +46,9 @@
   "mcphonemodernui.showcase.theme.switched": "Switched: %s",
   "mcphonemodernui.showcase.theme.follow_system": "System Accent",
   "mcphonemodernui.showcase.theme.system_synced": "Synced system %s (%s)",
-  "mcphonemodernui.showcase.theme.system_failed": "Could not read system accent",
+  "mcphonemodernui.showcase.theme.system_failed": "System accent unavailable (install optional 325的神秘妙妙库)",
   "mcphonemodernui.showcase.theme.system_status": "System: %s · %s (%s)",
-  "mcphonemodernui.showcase.theme.system_none": "System: Not detected",
+  "mcphonemodernui.showcase.theme.system_none": "System: 325的神秘妙妙库 not installed",
   "mcphonemodernui.showcase.open_lab": "Component Lab (Dialog/Sheet/Nav)",
 
   "mcphonemodernui.showcase.bridge.title": "Modern UI (icyllis) Bridge",

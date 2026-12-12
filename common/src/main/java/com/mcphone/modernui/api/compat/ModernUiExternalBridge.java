@@ -333,8 +333,7 @@ public final class ModernUiExternalBridge {
     private static Integer readStaticInt(String className, String fieldName) {
         try {
             Class<?> cls = Class.forName(className);
-            Field f = cls.getDeclaredField(fieldName);
-            f.setAccessible(true);
+            Field f = cls.getField(fieldName);
             Object v = f.get(null);
             return v instanceof Number n ? n.intValue() : null;
         } catch (Throwable ignored) {
@@ -345,8 +344,7 @@ public final class ModernUiExternalBridge {
     private static Boolean readStaticBoolean(String className, String fieldName) {
         try {
             Class<?> cls = Class.forName(className);
-            Field f = cls.getDeclaredField(fieldName);
-            f.setAccessible(true);
+            Field f = cls.getField(fieldName);
             Object v = f.get(null);
             return v instanceof Boolean b ? b : null;
         } catch (Throwable ignored) {
@@ -357,8 +355,7 @@ public final class ModernUiExternalBridge {
     private static Integer readFirstStaticIntArrayElement(String className, String fieldName) {
         try {
             Class<?> cls = Class.forName(className);
-            Field f = cls.getDeclaredField(fieldName);
-            f.setAccessible(true);
+            Field f = cls.getField(fieldName);
             Object v = f.get(null);
             if (v instanceof int[] arr && arr.length > 0) {
                 return arr[0];

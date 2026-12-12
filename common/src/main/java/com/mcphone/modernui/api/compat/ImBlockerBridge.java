@@ -404,9 +404,8 @@ public final class ImBlockerBridge {
 
     private static Object resolveManagerInstance(Class<?> cls) {
         try {
-            Field f = cls.getDeclaredField("INSTANCE");
+            Field f = cls.getField("INSTANCE");
             if (Modifier.isStatic(f.getModifiers())) {
-                f.setAccessible(true);
                 Object val = f.get(null);
                 if (val != null) {
                     return val;
@@ -415,9 +414,8 @@ public final class ImBlockerBridge {
         } catch (Throwable ignored) {
         }
         try {
-            Method m = cls.getDeclaredMethod("getInstance");
+            Method m = cls.getMethod("getInstance");
             if (Modifier.isStatic(m.getModifiers())) {
-                m.setAccessible(true);
                 return m.invoke(null);
             }
         } catch (Throwable ignored) {
@@ -442,19 +440,11 @@ public final class ImBlockerBridge {
         try {
             m = targetClass.getMethod(name, paramTypes);
         } catch (Throwable ignored) {
-            try {
-                m = targetClass.getDeclaredMethod(name, paramTypes);
-            } catch (Throwable ignored2) {
-                return null;
-            }
+            return null;
         }
         boolean isStatic = Modifier.isStatic(m.getModifiers());
         if (!isStatic && instance == null) {
             return null;
-        }
-        try {
-            m.setAccessible(true);
-        } catch (Throwable ignored) {
         }
         return new BoundMethod(m, isStatic ? null : instance);
     }
