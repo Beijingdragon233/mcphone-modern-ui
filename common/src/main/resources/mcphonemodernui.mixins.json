@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "client": [
     "HomeBackdropMixin",
+    "HomeDragIconMixin",
     "HomeFolderViewMixin",
     "HomeGridMixin",
     "PhoneChassisMixin",

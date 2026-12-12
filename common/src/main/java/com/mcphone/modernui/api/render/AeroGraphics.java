@@ -1,9 +1,11 @@
 package com.mcphone.modernui.api.render;
 
 import com.mcphone.modernui.api.theme.AeroPalette;
+import com.mcphone.modernui.api.theme.ModernIconStyle;
 import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.client.render.HdSurfaceRenderer;
 import com.mcphone.modernui.platform.ModernUiPlatform;
+import com.november.mcphone.api.client.app.IPhoneApp;
 import com.november.mcphone.api.client.ui.PhoneCanvas;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -496,6 +498,28 @@ public final class AeroGraphics {
     public void drawIconCentered(ModernUiIcon icon, int cx, int cy, int size, int color) {
         if (icon == null || size <= 0) return;
         icon.drawCentered(this, cx, cy, size, color);
+    }
+
+    /** 按玩家当前激活的桌面图标风格绘制一份 {@link ModernAppIconSpec}。 */
+    public void drawStyledIcon(ModernAppIconSpec spec, int x, int y, int size) {
+        ModernAppIconRegistry.renderSpec(raw(), spec, x, y, size, 0f);
+    }
+
+    /** 按指定统一风格（莫奈统一 / 多彩现代 / 液态毛玻璃）绘制一份 {@link ModernAppIconSpec}。 */
+    public void drawStyledIcon(ModernAppIconSpec spec, ModernIconStyle style, int x, int y, int size) {
+        ModernAppIconRegistry.renderSpec(raw(), spec, style, x, y, size, 0f);
+    }
+
+    /**
+     * 按指定统一风格绘制一枚标准圆角图标底板，并返回适配该风格与当前莫奈主题的推荐前景 ARGB 颜色。
+     */
+    public int drawStyledIconPlate(ModernIconStyle style, int x, int y, int size, int topRgb, int bottomRgb) {
+        return ModernAppIconRegistry.drawStyledPlate(raw(), style, x, y, size, topRgb, bottomRgb);
+    }
+
+    /** 使用现代化 UI 完整管线（含单应用原版图标开关与三风格注册表）绘制任意 {@link IPhoneApp} 图标。 */
+    public void drawAppIcon(IPhoneApp app, int x, int y, int size) {
+        ModernAppIconRegistry.renderAppIcon(app, raw(), x, y, size, 0f);
     }
 
     public void drawDropShadow(int x, int y, int w, int h, int spread) {

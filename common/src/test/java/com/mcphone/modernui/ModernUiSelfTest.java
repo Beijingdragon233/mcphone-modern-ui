@@ -30,6 +30,8 @@ import com.mcphone.modernui.api.overlay.AeroDialog;
 import com.mcphone.modernui.api.page.ModernPhonePage;
 import com.mcphone.modernui.api.page.ModernSubPage;
 import com.mcphone.modernui.api.render.AeroGraphics;
+import com.mcphone.modernui.api.render.ModernAppIconRegistry;
+import com.mcphone.modernui.api.render.ModernAppIconSpec;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.theme.ModernIconStyle;
 import com.mcphone.modernui.api.theme.ModernUiTheme;
@@ -212,6 +214,8 @@ public final class ModernUiSelfTest {
         ModernUiHostConfig.setSurfaceOpacity(0.55f);
         ModernUiHostConfig.setCornerRadius(11);
         ModernUiHostConfig.setIconStyle(ModernIconStyle.COLORFUL_MODERN);
+        ModernUiHostConfig.setOriginalIconApp("mcphoneonlinereader:reader", true);
+        ModernUiHostConfig.setOriginalIconApp("  MCPHONE:Camera ", true);
 
         ModernUiThemeRegistry.applyPersistedTheme(AeroPalette.PIXEL_COBALT.id());
         ModernUiHostConfig.reload();
@@ -224,10 +228,94 @@ public final class ModernUiSelfTest {
         assertTrue(ModernUiHostConfig.getCornerRadius() == 11, "重启后应恢复 cornerRadius=11");
         assertTrue(ModernUiHostConfig.getIconStyle() == ModernIconStyle.COLORFUL_MODERN,
                 "重启后应恢复 iconStyle=colorful_modern");
+        assertTrue(ModernUiHostConfig.getOriginalIconApps().size() == 2,
+                "重启后应恢复 2 个单独原版图标应用，实际 " + ModernUiHostConfig.getOriginalIconApps().size());
+        assertTrue(ModernUiHostConfig.isOriginalIconApp("mcphone:camera"),
+                "应忽略大小写与空白恢复 mcphone:camera");
+        assertTrue(ModernUiHostConfig.isOriginalIconApp("mcphoneonlinereader:reader"),
+                "应恢复 mcphoneonlinereader:reader");
+        assertTrue(!ModernUiHostConfig.isOriginalIconApp("mcphone:settings"),
+                "未配置的应用不应被标记为单独原版图标");
+
+        assertTrue(!ModernUiHostConfig.toggleOriginalIconApp("mcphone:camera"),
+                "toggleOriginalIconApp 应切换为 false");
+        ModernUiHostConfig.reload();
+        assertTrue(ModernUiHostConfig.getOriginalIconApps().size() == 1
+                        && !ModernUiHostConfig.isOriginalIconApp("mcphone:camera"),
+                "重启后应保持移除后的单独原版图标列表");
+
+        ModernUiHostConfig.clearOriginalIconApps();
+        ModernUiHostConfig.reload();
+        assertTrue(ModernUiHostConfig.getOriginalIconApps().isEmpty(), "清空后重启应无单独原版图标项");
+
+        ModernUiHostConfig.setHostAeroEnabled(true);
         ModernUiHostConfig.setIconStyle(ModernIconStyle.MATERIAL_YOU);
     }
 
     private static void testModernAppIcons() {
+        ModernUiHostConfig.setHostAeroEnabled(true);
+        ModernUiHostConfig.setIconStyle(ModernIconStyle.MATERIAL_YOU);
+        ModernUiHostConfig.clearOriginalIconApps();
+        assertTrue(!ModernAppIconRenderer.shouldUseOriginalIcon("mcphone:camera"),
+                "默认现代样式下未排除的应用应走样式渲染");
+        ModernUiHostConfig.setOriginalIconApp("mcphone:camera", true);
+        assertTrue(ModernAppIconRenderer.shouldUseOriginalIcon("mcphone:camera"),
+                "单独开启原本图标的应用应跳过样式渲染");
+        assertTrue(!ModernAppIconRenderer.shouldUseOriginalIcon("mcphone:settings"),
+                "其他应用仍应跟随全局样式");
+        ModernUiHostConfig.setIconStyle(ModernIconStyle.VANILLA);
+        assertTrue(ModernAppIconRenderer.shouldUseOriginalIcon("mcphone:settings"),
+                "全局原版样式下所有应用均应使用原本图标");
+        ModernUiHostConfig.setIconStyle(ModernIconStyle.MATERIAL_YOU);
+        ModernUiHostConfig.clearOriginalIconApps();
+
+        // 校验面向下游附属的公开三风格图标注册表与配色解析 API
+        ModernAppIconSpec addonSpec = ModernAppIconSpec.ofIcon(ModernUiIcon.STAR, 0xFF8A4C, 0xE63946);
+        assertTrue(addonSpec.builtinIcon() == ModernUiIcon.STAR, "ofIcon 应保留内置功能图标");
+        assertTrue(addonSpec.topRgb() == 0xFF8A4C && addonSpec.bottomRgb() == 0xE63946, "ofIcon 应保留渐变顶底色");
+        assertTrue(Math.abs(addonSpec.glyphPaddingRatio() - ModernAppIconSpec.DEFAULT_BUILTIN_ICON_PADDING) < 0.001f,
+                "ofIcon 默认内边距应为 DEFAULT_BUILTIN_ICON_PADDING");
+
+        ModernAppIconSpec customSpec = ModernAppIconSpec.builder()
+                .colors(0x112233, 0x445566)
+                .colorfulGlyphColor(0xFF00FFAA)
+                .builtinIcon(ModernUiIcon.GLOBE)
+                .glyphPaddingRatio(0.12f)
+                .build();
+        assertTrue(customSpec.colorfulGlyphArgb() == 0xFF00FFAA, "Builder 应保留自定义多彩前景色");
+        assertTrue(Math.abs(customSpec.glyphPaddingRatio() - 0.12f) < 0.001f, "Builder 应保留自定义内边距");
+
+        ModernAppIconRegistry.register("  MyAddon:StarApp ", addonSpec);
+        try {
+            assertTrue(ModernAppIconRegistry.has("myaddon:starapp"), "注册表应支持忽略大小写与空白查询");
+            assertTrue(ModernAppIconRegistry.get("MYADDON:STARAPP") == addonSpec, "注册表应返回对应 Spec");
+            assertTrue(ModernAppIconRegistry.registeredIds().contains("myaddon:starapp"), "registeredIds 应包含已注册 ID");
+            assertTrue(!ModernAppIconRegistry.shouldUseOriginalIcon("myaddon:starapp"), "未开启单独原版时应走三风格");
+
+            ModernUiHostConfig.setOriginalIconApp("myaddon:starapp", true);
+            assertTrue(ModernAppIconRegistry.shouldUseOriginalIcon("myaddon:starapp"),
+                    "玩家单独开启原版图标后应优先跳过注册的 Spec");
+            ModernUiHostConfig.clearOriginalIconApps();
+
+            // 校验三种统一风格的前景色解析在不同明暗主题下均有效且不透明
+            ModernUiThemeRegistry.setActive(AeroPalette.PIXEL_COBALT.id());
+            int darkMonet = ModernAppIconRegistry.resolveGlyphColor(ModernIconStyle.MATERIAL_YOU, 0xFF8A4C, 0xE63946);
+            int darkColorful = ModernAppIconRegistry.resolveGlyphColor(ModernIconStyle.COLORFUL_MODERN, 0xFF8A4C, 0xE63946, 0xFF00FFAA);
+            int darkGlass = ModernAppIconRegistry.resolveGlyphColor(ModernIconStyle.GLASS_AERO, 0xFF8A4C, 0xE63946);
+            assertTrue(((darkMonet >>> 24) & 0xFF) == 0xFF, "暗色莫奈前景应不透明");
+            assertTrue(darkColorful == 0xFF00FFAA, "多彩风格应保留指定前景 ARGB");
+            assertTrue(((darkGlass >>> 24) & 0xFF) >= 0xF0, "暗色毛玻璃前景应高可见度");
+
+            ModernUiThemeRegistry.setActive(AeroPalette.GLACIER_LIGHT.id());
+            int lightMonet = ModernAppIconRegistry.resolveGlyphColor(ModernIconStyle.MATERIAL_YOU, 0xFF8A4C, 0xE63946);
+            int lightGlass = ModernAppIconRegistry.resolveGlyphColor(ModernIconStyle.GLASS_AERO, 0xFF8A4C, 0xE63946);
+            assertTrue(lightMonet != darkMonet, "浅色与深色主题下的莫奈前景色应自适应变化");
+            assertTrue(lightGlass != darkGlass, "浅色与深色主题下的毛玻璃前景色应自适应变化");
+            ModernUiThemeRegistry.setActive(AeroPalette.PIXEL_COBALT.id());
+        } finally {
+            assertTrue(ModernAppIconRegistry.unregister("myaddon:starapp"), "注销已注册 ID 应返回 true");
+            assertTrue(!ModernAppIconRegistry.has("myaddon:starapp"), "注销后不应再查到该 ID");
+        }
         assertTrue(ModernAppIconRenderer.resolveGlyph("mcphone:camera") == ModernAppIconRenderer.GlyphKind.CAMERA,
                 "应解析内置相机图标");
         assertTrue(ModernAppIconRenderer.resolveGlyph("mcphone:reader") == ModernAppIconRenderer.GlyphKind.READER,

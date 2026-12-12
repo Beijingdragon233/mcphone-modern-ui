@@ -3,6 +3,10 @@ package com.mcphone.modernui.api.config;
 import com.mcphone.modernui.api.theme.ModernIconStyle;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 
+import java.util.Collection;
+import java.util.Set;
+import java.util.TreeSet;
+
 /**
  * 主程序外观接管与渲染特性的运行时开关与参数（带自动持久化）。
  *
@@ -17,6 +21,7 @@ public final class ModernUiHostConfig {
     private static volatile float surfaceOpacity = ModernUiConfigStore.Snapshot.DEFAULTS.surfaceOpacity();
     private static volatile int cornerRadius = ModernUiConfigStore.Snapshot.DEFAULTS.cornerRadius();
     private static volatile ModernIconStyle iconStyle = ModernIconStyle.fromId(ModernUiConfigStore.Snapshot.DEFAULTS.iconStyleId());
+    private static volatile Set<String> originalIconApps = ModernUiConfigStore.Snapshot.DEFAULTS.originalIconApps();
 
     private ModernUiHostConfig() {}
 
@@ -31,6 +36,7 @@ public final class ModernUiHostConfig {
             surfaceOpacity = snap.surfaceOpacity();
             cornerRadius = snap.cornerRadius();
             iconStyle = ModernIconStyle.fromId(snap.iconStyleId());
+            originalIconApps = snap.originalIconApps();
             loaded = true;
             ModernUiThemeRegistry.applyPersistedTheme(snap.themeId());
         }
@@ -129,6 +135,76 @@ public final class ModernUiHostConfig {
         return next;
     }
 
+    /** 规范化应用 ID（小写去空白），供外部判断与存储对齐。 */
+    public static String normalizeAppId(String appId) {
+        return ModernUiConfigStore.normalizeAppId(appId);
+    }
+
+    /** 单独启用「使用应用原本图标」的应用 ID 集合（只读、已排序且小写规范化）。 */
+    public static Set<String> getOriginalIconApps() {
+        ensureLoaded();
+        return originalIconApps;
+    }
+
+    /** 判断指定应用是否已单独设置为「使用原本应用图标」。 */
+    public static boolean isOriginalIconApp(String appId) {
+        ensureLoaded();
+        String norm = normalizeAppId(appId);
+        return !norm.isEmpty() && originalIconApps.contains(norm);
+    }
+
+    /** 单独设置某个应用是否跳过现代化图标样式并保留其原本图标。 */
+    public static void setOriginalIconApp(String appId, boolean useOriginal) {
+        ensureLoaded();
+        String norm = normalizeAppId(appId);
+        if (norm.isEmpty()) return;
+        synchronized (ModernUiHostConfig.class) {
+            boolean currently = originalIconApps.contains(norm);
+            if (currently == useOriginal) return;
+            TreeSet<String> updated = new TreeSet<>(originalIconApps);
+            if (useOriginal) {
+                updated.add(norm);
+            } else {
+                updated.remove(norm);
+            }
+            originalIconApps = ModernUiConfigStore.normalizeAppIds(updated);
+            persistCurrent();
+        }
+    }
+
+    /** 切换指定应用的「使用原本图标」状态，返回切换后的结果（{@code true} 表示使用原本图标）。 */
+    public static boolean toggleOriginalIconApp(String appId) {
+        ensureLoaded();
+        String norm = normalizeAppId(appId);
+        if (norm.isEmpty()) return false;
+        synchronized (ModernUiHostConfig.class) {
+            boolean next = !originalIconApps.contains(norm);
+            setOriginalIconApp(norm, next);
+            return next;
+        }
+    }
+
+    /** 批量替换单独使用原本图标的应用 ID 集合。 */
+    public static void setOriginalIconApps(Collection<String> appIds) {
+        ensureLoaded();
+        Set<String> normalized = ModernUiConfigStore.normalizeAppIds(appIds);
+        synchronized (ModernUiHostConfig.class) {
+            if (originalIconApps.equals(normalized)) return;
+            originalIconApps = normalized;
+            persistCurrent();
+        }
+    }
+
+    /** 清空所有单独设置，使全部应用恢复跟随全局图标样式。 */
+    public static void clearOriginalIconApps() {
+        ensureLoaded();
+        synchronized (ModernUiHostConfig.class) {
+            if (originalIconApps.isEmpty()) return;
+            originalIconApps = Set.of();
+            persistCurrent();
+        }
+    }
+
     public static void persistCurrent() {
         if (!loaded) return;
         String activeId = ModernUiThemeRegistry.activeIdWithoutSaving();
@@ -139,7 +215,8 @@ public final class ModernUiHostConfig {
                 backdropBlurEnabled,
                 surfaceOpacity,
                 cornerRadius,
-                iconStyle.id()
+                iconStyle.id(),
+                originalIconApps
         ));
     }
 }

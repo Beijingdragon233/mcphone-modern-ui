@@ -206,7 +206,42 @@ public final class MyThemeProvider implements ModernUiThemeProvider {
 ```
 2. 在资源目录新增 `META-INF/services/com.mcphone.modernui.api.theme.ModernUiThemeProvider`，写入实现类全限定名即可自动被主题注册表发现。
 
-### 3. 自定义业务组件（跨附属复用）
+### 3. 附属 App 接入三套统一桌面图标风格（莫奈统一 / 多彩现代 / 液态毛玻璃）
+
+下游附属可通过 `ModernAppIconRegistry`（或在 `META-INF/services/com.mcphone.modernui.api.render.ModernAppIconProvider` 中声明 SPI）为自家 App 注册三风格统一图标，且自动兼容玩家在「现代化UI → 单独应用原本图标」中为单个应用切回原本图标：
+
+```java
+import com.mcphone.modernui.api.render.ModernAppIconRegistry;
+import com.mcphone.modernui.api.render.ModernAppIconSpec;
+import com.mcphone.modernui.api.render.ModernUiIcon;
+import com.mcphone.modernui.api.theme.ModernIconStyle;
+
+// 方式 A（零贴图）：直接复用内置 40 枚 64×64 高清 SDF 矢量图标 + 品牌渐变色
+ModernAppIconRegistry.register("myaddon:bookmarks",
+        ModernAppIconSpec.ofIcon(ModernUiIcon.BOOKMARK, 0x38BDF8, 0x2563EB));
+
+// 方式 B（单张白色透明底遮罩 PNG）：自动适配莫奈统一 / 多彩现代 / 液态毛玻璃三种底板与前景色
+ModernAppIconRegistry.register("myaddon:calc",
+        ModernAppIconSpec.ofGlyphTexture(CALC_GLYPH_PNG, 64, 64, 0x34D399, 0x059669));
+
+// 方式 C（三风格各自精绘独立 PNG）
+ModernAppIconRegistry.register("myaddon:art_app",
+        ModernAppIconSpec.builder()
+                .styleTexture(ModernIconStyle.MATERIAL_YOU, TEX_MONET, 64, 64)
+                .styleTexture(ModernIconStyle.COLORFUL_MODERN, TEX_COLORFUL, 64, 64)
+                .styleTexture(ModernIconStyle.GLASS_AERO, TEX_GLASS, 64, 64)
+                .build());
+
+// 方式 D（统一底板 + 动态/自定义前景）：系统画好当前风格底板并传入高对比前景色 fgArgb
+ModernAppIconRegistry.register("myaddon:live_clock",
+        ModernAppIconSpec.ofGlyphDrawer((g, x, y, size, fgArgb, style) -> {
+            // 使用 fgArgb 在 (x, y, size, size) 内绘制动态前景
+        }, 0x468EF7, 0x1E4ED8));
+```
+
+若需在附属页面内部直接绘制统一风格底板或图标，也可直接调用 `AeroGraphics#drawStyledIcon`、`AeroGraphics#drawStyledIconPlate` 或 `ModernAppIconRegistry#drawStyledPlate`。
+
+### 4. 自定义业务组件（跨附属复用）
 继承 `AbstractModernWidget`（或实现 `ModernWidget`）即可放进任意 `AeroColumn` / `AeroRow` / `AeroScrollView` / `AeroCard`，如涉及自定义键盘快捷键，推荐使用 `ModernKeyCodes` 兼容 MC 26.3 SDL3 与 GLFW。
 
 ---
@@ -221,8 +256,8 @@ public final class MyThemeProvider implements ModernUiThemeProvider {
 | `com.mcphone.modernui.api.overlay` | `ModernOverlay`、`AeroDialog`、`AeroBottomSheet` |
 | `com.mcphone.modernui.api.input` | `ModernKeyCodes`、`ModernTextInputBridge` |
 | `com.mcphone.modernui.api.i18n` | `ModernI18n`（客户端多语言翻译与无头降级辅助） |
-| `com.mcphone.modernui.api.theme` | `ModernUiTheme`、`AeroPalette`、`VisualStyle`、`ModernUiThemeRegistry`、`ModernUiThemeProvider` |
-| `com.mcphone.modernui.api.render` | `AeroGraphics`、`GlassBackdropRenderer` |
+| `com.mcphone.modernui.api.theme` | `ModernUiTheme`、`AeroPalette`、`VisualStyle`、`ModernIconStyle`、`ModernUiThemeRegistry`、`ModernUiThemeProvider` |
+| `com.mcphone.modernui.api.render` | `AeroGraphics`、`GlassBackdropRenderer`、`ModernUiIcon`、`ModernAppIconSpec`、`ModernAppIconRegistry`、`ModernAppIconProvider` |
 | `com.mcphone.modernui.api.motion` | `SmoothValue` |
 | `com.mcphone.modernui.api.config` | `ModernUiHostConfig`、`ModernUiConfigStore` |
 | `com.mcphone.modernui.api.compat` | `SystemAccentBridge`、`ModernUiExternalBridge`、`ImBlockerBridge` |

@@ -19,22 +19,33 @@ import com.mcphone.modernui.api.component.AeroTextArea;
 import com.mcphone.modernui.api.component.AeroTextField;
 import com.mcphone.modernui.api.config.ModernUiHostConfig;
 import com.mcphone.modernui.api.i18n.ModernI18n;
+import com.mcphone.modernui.api.motion.SmoothValue;
 import com.mcphone.modernui.api.overlay.AeroBottomSheet;
 import com.mcphone.modernui.api.overlay.AeroDialog;
 import com.mcphone.modernui.api.page.ModernPhonePage;
 import com.mcphone.modernui.api.page.ModernSubPage;
+import com.mcphone.modernui.api.render.AeroGraphics;
+import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.theme.ModernIconStyle;
 import com.mcphone.modernui.api.theme.ModernUiTheme;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
+import com.mcphone.modernui.api.widget.AbstractModernWidget;
 import com.mcphone.modernui.api.widget.AeroColumn;
 import com.mcphone.modernui.api.widget.AeroRow;
 import com.mcphone.modernui.api.widget.AeroScrollView;
 import com.mcphone.modernui.api.widget.AeroTabScaffold;
 import com.mcphone.modernui.api.widget.ModernWidget;
+import com.mcphone.modernui.client.render.ModernAppIconRenderer;
+import com.november.mcphone.api.client.app.IPhoneApp;
+import com.november.mcphone.core.client.PhoneScreenRegistry;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * 内置 Material 3 Expressive 现代化 UI 控制中心与组件实验室（全量接入客户端国际化）。
@@ -178,6 +189,16 @@ public final class ModernUiShowcasePage extends ModernPhonePage {
             }
         }));
 
+        controlsCard.add(new AeroListTile(tr("mcphonemodernui.showcase.controls.per_app_icons", "单独应用原本图标"))
+                .subtitle(() -> {
+                    int count = ModernUiHostConfig.getOriginalIconApps().size();
+                    return count == 0
+                            ? tr("mcphonemodernui.showcase.controls.per_app_icons_none", "全部跟随全局图标样式")
+                            : tr("mcphonemodernui.showcase.controls.per_app_icons_count", "已单独保留 %s 个应用原图标", count);
+                })
+                .chevron(true)
+                .onClick(() -> push(buildPerAppIconPage())));
+
         // 4. 输入框防误触测试卡片
         AeroCard inputCard = rootList.add(new AeroCard());
         inputCard.add(new AeroLabel(tr("mcphonemodernui.showcase.input.title", "输入防误触测试 (支持剪贴板/选区)"))
@@ -193,6 +214,224 @@ public final class ModernUiShowcasePage extends ModernPhonePage {
             @Override public String title() { return tr("mcphonemodernui.showcase.title", "MCphone 现代化UI"); }
             @Override public ModernWidget rootWidget() { return scroll; }
         };
+    }
+
+    private ModernSubPage buildPerAppIconPage() {
+        AeroColumn root = new AeroColumn().padding(2).gap(6);
+        List<IPhoneApp> apps = collectDiscoverableApps();
+        List<AppIconToggleRow> rows = new ArrayList<>(apps.size());
+
+        AeroCard summaryCard = root.add(new AeroCard());
+        summaryCard.add(new AeroLabel(() -> tr(
+                "mcphonemodernui.per_app_icons.summary",
+                "全局样式: %s · 单独原版: %s",
+                ModernUiHostConfig.getIconStyle().displayName(),
+                ModernUiHostConfig.getOriginalIconApps().size()
+        )).style(AeroLabel.Style.TITLE));
+        summaryCard.add(new AeroLabel(() -> ModernUiHostConfig.getIconStyle().isStyled()
+                ? tr("mcphonemodernui.per_app_icons.hint_styled", "开启开关的应用将跳过样式与底板，直接使用原本图标")
+                : tr("mcphonemodernui.per_app_icons.hint_vanilla", "当前全局已是原版图标，切换其他样式后以下单独开关生效")
+        ).style(AeroLabel.Style.SUBTLE));
+
+        AeroRow quickActions = summaryCard.add(new AeroRow().gap(5));
+        quickActions.add(new AeroButton(tr("mcphonemodernui.per_app_icons.reset_all", "全部跟随"), () -> {
+            ModernUiHostConfig.clearOriginalIconApps();
+            for (AppIconToggleRow row : rows) {
+                row.setChecked(false);
+            }
+            showToast(tr("mcphonemodernui.per_app_icons.reset_all_done", "已恢复全部应用跟随全局样式"));
+        }));
+        quickActions.add(new AeroButton(tr("mcphonemodernui.per_app_icons.all_original", "全部原版"), () -> {
+            List<String> ids = new ArrayList<>(rows.size());
+            for (AppIconToggleRow row : rows) {
+                ids.add(row.appId());
+                row.setChecked(true);
+            }
+            ModernUiHostConfig.setOriginalIconApps(ids);
+            showToast(tr("mcphonemodernui.per_app_icons.all_original_done", "已将 %s 个应用设为原本图标", ids.size()));
+        }));
+
+        AeroCard listCard = root.add(new AeroCard());
+        listCard.add(new AeroLabel(tr("mcphonemodernui.per_app_icons.list_title", "应用列表（点击切换）"))
+                .style(AeroLabel.Style.TITLE));
+
+        if (apps.isEmpty()) {
+            listCard.add(new AeroLabel(tr("mcphonemodernui.per_app_icons.empty", "未检测到已注册应用"))
+                    .style(AeroLabel.Style.SUBTLE));
+        } else {
+            for (IPhoneApp app : apps) {
+                String appId = safeAppId(app);
+                if (appId.isEmpty()) continue;
+                String displayName = safeAppDisplayName(app, appId);
+                boolean initial = ModernUiHostConfig.isOriginalIconApp(appId);
+                AppIconToggleRow row = new AppIconToggleRow(app, appId, displayName, initial, checked -> {
+                    ModernUiHostConfig.setOriginalIconApp(appId, checked);
+                    showToast(checked
+                            ? tr("mcphonemodernui.per_app_icons.toggled_original", "%s: 使用原本图标", displayName)
+                            : tr("mcphonemodernui.per_app_icons.toggled_follow", "%s: 跟随全局样式", displayName));
+                });
+                rows.add(row);
+                listCard.add(row);
+            }
+        }
+
+        AeroScrollView scroll = new AeroScrollView(root);
+        return new ModernSubPage() {
+            @Override public String title() { return tr("mcphonemodernui.per_app_icons.title", "单独应用原本图标"); }
+            @Override public ModernWidget rootWidget() { return scroll; }
+        };
+    }
+
+    private static List<IPhoneApp> collectDiscoverableApps() {
+        Map<String, IPhoneApp> ordered = new LinkedHashMap<>();
+        try {
+            for (IPhoneApp app : PhoneScreenRegistry.getApps()) {
+                addDiscoverableApp(ordered, app);
+            }
+            for (IPhoneApp app : PhoneScreenRegistry.getAvailable()) {
+                addDiscoverableApp(ordered, app);
+            }
+        } catch (Throwable ignored) {
+            // 兼容无世界/离线状态
+        }
+        return List.copyOf(ordered.values());
+    }
+
+    private static void addDiscoverableApp(Map<String, IPhoneApp> target, IPhoneApp app) {
+        if (app == null) return;
+        String id = safeAppId(app);
+        if (!id.isEmpty()) {
+            target.putIfAbsent(id, app);
+        }
+    }
+
+    private static String safeAppId(IPhoneApp app) {
+        try {
+            Object raw = app.getId();
+            return raw == null ? "" : ModernUiHostConfig.normalizeAppId(raw.toString());
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String safeAppDisplayName(IPhoneApp app, String fallbackId) {
+        try {
+            if (app.getDisplayName() != null) {
+                String name = app.getDisplayName().getString();
+                if (name != null && !name.isBlank()) {
+                    return name;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        int colon = fallbackId.indexOf(':');
+        return colon >= 0 && colon + 1 < fallbackId.length() ? fallbackId.substring(colon + 1) : fallbackId;
+    }
+
+    /** 带实时图标预览与应用原版图标开关的紧凑列表行。 */
+    private static final class AppIconToggleRow extends AbstractModernWidget {
+
+        private final IPhoneApp app;
+        private final String appId;
+        private final String displayName;
+        private boolean checked;
+        private final Consumer<Boolean> onChanged;
+        private final SmoothValue knobPos;
+
+        AppIconToggleRow(IPhoneApp app, String appId, String displayName, boolean initial, Consumer<Boolean> onChanged) {
+            this.app = app;
+            this.appId = appId;
+            this.displayName = displayName;
+            this.checked = initial;
+            this.onChanged = onChanged;
+            this.knobPos = new SmoothValue(initial ? 1f : 0f, 18f);
+        }
+
+        String appId() {
+            return appId;
+        }
+
+        void setChecked(boolean value) {
+            this.checked = value;
+            this.knobPos.setTarget(value ? 1f : 0f);
+        }
+
+        @Override public int preferredHeight(int availableWidth) { return 26; }
+        @Override public boolean focusable() { return enabled; }
+
+        @Override
+        public void render(AeroGraphics g) {
+            if (!visible) return;
+            float hover = updateHover(g.hovered(x, y, width, height), g.deltaSeconds());
+            float pos = knobPos.update(g.deltaSeconds());
+            AeroPalette p = g.palette();
+
+            int rowRadius = g.theme().isMaterialExpressive() ? Math.min(8, height / 3) : 2;
+            if (hover > 0.01f) {
+                int hl = p.isLightTheme() ? 0xFF000000 : 0xFFFFFFFF;
+                g.fillRounded(x, y, width, height, rowRadius, AeroPalette.withAlpha(hl, Math.round(hover * 0x16)));
+            }
+
+            int iconSize = 16;
+            int iconX = x + 3;
+            int iconY = y + (height - iconSize) / 2;
+            try {
+                ModernAppIconRenderer.renderAppIcon(app, g.raw(), iconX, iconY, iconSize, 0f);
+            } catch (Throwable ignored) {
+                g.fillRounded(iconX, iconY, iconSize, iconSize, 4, p.insetBackground());
+            }
+
+            boolean m3 = g.theme().isMaterialExpressive();
+            int trackW = m3 ? 26 : 24;
+            int trackH = m3 ? 14 : 12;
+            int trackX = x + width - trackW - 3;
+            int trackY = y + (height - trackH) / 2;
+
+            int textX = iconX + iconSize + 5;
+            int textW = Math.max(8, trackX - textX - 5);
+            int topY = y + Math.max(2, (height - g.font().lineHeight * 2 - 1) / 2);
+            g.drawText(g.ellipsize(displayName, textW), textX, topY,
+                    enabled ? p.textPrimary() : p.textDisabled());
+            String stateText = checked
+                    ? tr("mcphonemodernui.per_app_icons.state_original", "使用原本图标")
+                    : tr("mcphonemodernui.per_app_icons.state_follow", "跟随全局样式");
+            int stateColor = checked ? p.accentColor() : p.textSecondary();
+            g.drawText(g.ellipsize(stateText, textW), textX, topY + g.font().lineHeight + 1, stateColor);
+
+            if (m3) {
+                int trackColor = AeroPalette.lerpArgb(p.insetBackground(), p.accentColor(), pos);
+                g.fillRounded(trackX, trackY, trackW, trackH, trackH / 2, trackColor);
+                if (pos < 0.96f) {
+                    int outlineColor = AeroPalette.scaleAlpha(p.borderInner(), (1f - pos) * (0.85f + hover * 0.15f));
+                    g.drawRoundedOutline(trackX, trackY, trackW, trackH, trackH / 2, outlineColor);
+                }
+                int knobSize = Math.round(6f + 4f * pos);
+                float centerStart = trackX + 7f;
+                float centerEnd = trackX + trackW - 7f;
+                int knobCenterX = Math.round(centerStart + (centerEnd - centerStart) * pos);
+                int knobX = knobCenterX - knobSize / 2;
+                int knobY = trackY + (trackH - knobSize) / 2;
+                int knobColor = AeroPalette.lerpArgb(p.borderInner(), AeroPalette.contrastText(p.accentColor()), pos);
+                g.fillRounded(knobX, knobY, knobSize, knobSize, knobSize / 2, knobColor);
+            } else {
+                int trackColor = AeroPalette.lerpArgb(p.insetBackground(), AeroPalette.withAlpha(p.accentColor(), 0xD8), pos);
+                g.fillRounded(trackX, trackY, trackW, trackH, 2, trackColor);
+                g.drawDoubleGlassBorder(trackX, trackY, trackW, trackH, 2,
+                        AeroPalette.lerpArgb(p.borderOuter(), p.glowColor(), hover * 0.6f), p.borderInner());
+                int knobSize = trackH - 4;
+                int knobX = trackX + 2 + Math.round((trackW - knobSize - 4) * pos);
+                int knobY = trackY + 2;
+                g.fillRounded(knobX, knobY, knobSize, knobSize, 1, 0xFFF4FAFF);
+            }
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (!visible || !enabled || button != ModernWidget.BUTTON_LEFT || !contains(mouseX, mouseY)) return false;
+            setChecked(!checked);
+            if (onChanged != null) onChanged.accept(checked);
+            return true;
+        }
     }
 
     private ModernSubPage buildComponentLabPage() {

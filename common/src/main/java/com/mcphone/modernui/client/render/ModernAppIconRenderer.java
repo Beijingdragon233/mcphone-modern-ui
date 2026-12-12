@@ -2,6 +2,8 @@ package com.mcphone.modernui.client.render;
 
 import com.mcphone.modernui.ModernUiMod;
 import com.mcphone.modernui.api.config.ModernUiHostConfig;
+import com.mcphone.modernui.api.render.ModernAppIconRegistry;
+import com.mcphone.modernui.api.render.ModernAppIconSpec;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.theme.ModernIconStyle;
 import com.mcphone.modernui.api.theme.ModernUiTheme;
@@ -154,20 +156,34 @@ public final class ModernAppIconRenderer {
         }
     }
 
+    /** 判断指定应用在当前配置下是否应直接使用其原本的 {@link IPhoneApp#renderIcon}。 */
+    public static boolean shouldUseOriginalIcon(String appId) {
+        return !ModernUiHostConfig.isHostAeroEnabled()
+                || !ModernUiHostConfig.getIconStyle().isStyled()
+                || ModernUiHostConfig.isOriginalIconApp(appId);
+    }
+
     /**
-     * 统一渲染桌面/文件夹中的 App 图标；当用户选择 {@link ModernIconStyle#VANILLA} 或关闭外观接管时，
-     * 透明回退到 App 原本的 {@link IPhoneApp#renderIcon}。
+     * 统一渲染桌面/文件夹中的 App 图标；当用户选择 {@link ModernIconStyle#VANILLA}、关闭外观接管，
+     * 或在设置中为该应用单独启用「使用原本图标」时，透明回退到 App 原本的 {@link IPhoneApp#renderIcon}。
      */
     public static void renderAppIcon(IPhoneApp app, GuiGraphicsExtractor g, int x, int y, int size, float partialTick) {
         if (app == null || g == null || size <= 0) return;
-        ModernIconStyle style = ModernUiHostConfig.getIconStyle();
-        if (!ModernUiHostConfig.isHostAeroEnabled() || !style.isStyled()) {
+        Identifier id = app.getId();
+        String appId = id == null ? null : id.toString();
+        if (shouldUseOriginalIcon(appId)) {
             app.renderIcon(g, x, y, size, partialTick);
             return;
         }
 
-        Identifier id = app.getId();
-        GlyphKind glyph = resolveGlyph(id == null ? null : id.toString());
+        ModernIconStyle style = ModernUiHostConfig.getIconStyle();
+        ModernAppIconSpec registered = ModernAppIconRegistry.get(appId);
+        if (registered != null) {
+            renderSpec(g, registered, style, x, y, size, partialTick);
+            return;
+        }
+
+        GlyphKind glyph = resolveGlyph(appId);
         if (glyph != null && ensureTexturesInitialized()) {
             renderGlyphIcon(g, glyph, style, x, y, size);
             return;
@@ -180,37 +196,63 @@ public final class ModernAppIconRenderer {
         app.renderIcon(g, x + inset, y + inset, inner, partialTick);
     }
 
-    /** 供预览卡片或组件实验室按指定符号和风格直接绘制单个高清图标。 */
-    public static void renderGlyphIcon(GuiGraphicsExtractor g, GlyphKind glyph, ModernIconStyle style,
-                                       int x, int y, int size) {
-        if (g == null || glyph == null || size <= 0) return;
+    /**
+     * 计算指定统一风格与当前激活莫奈主题下的推荐前景符号 ARGB 颜色（纯数学计算，无头/测试安全）。
+     */
+    public static int resolveGlyphColor(ModernIconStyle style, int topRgb, int bottomRgb, int colorfulGlyphArgb) {
+        ModernIconStyle resolved = style == null ? ModernIconStyle.MATERIAL_YOU : style;
+        ModernUiTheme theme = ModernUiThemeRegistry.active();
+        AeroPalette p = theme.palette();
+        boolean light = p.isLightTheme();
+        int top = topRgb & 0x00FFFFFF;
+        int bottom = bottomRgb & 0x00FFFFFF;
+        return switch (resolved) {
+            case MATERIAL_YOU -> light
+                    ? AeroPalette.withAlpha(AeroPalette.mixRgb(p.accentColor(), 0x101828, 0.30f), 0xFF)
+                    : AeroPalette.withAlpha(AeroPalette.mixRgb(p.accentColor(), 0xFFFFFF, 0.22f), 0xFF);
+            case COLORFUL_MODERN -> colorfulGlyphArgb;
+            case GLASS_AERO -> light
+                    ? AeroPalette.withAlpha(AeroPalette.mixRgb(bottom, 0x101828, 0.25f), 0xFA)
+                    : AeroPalette.withAlpha(AeroPalette.mixRgb(0xFFFFFF, top, 0.14f), 0xFA);
+            case VANILLA -> p.accentColor();
+        };
+    }
+
+    /**
+     * 按指定统一风格绘制一枚标准圆角底板（莫奈统一 / 多彩现代 / 液态毛玻璃），并返回对应的推荐高对比前景色 ARGB。
+     */
+    public static int drawStyledPlate(GuiGraphicsExtractor g, ModernIconStyle style,
+                                      int x, int y, int size,
+                                      int topRgb, int bottomRgb, int colorfulGlyphArgb) {
+        ModernIconStyle resolved = (style == null || !style.isStyled()) ? ModernIconStyle.MATERIAL_YOU : style;
+        int fg = resolveGlyphColor(resolved, topRgb, bottomRgb, colorfulGlyphArgb);
+        if (g == null || size <= 0) return fg;
+
         ModernUiTheme theme = ModernUiThemeRegistry.active();
         AeroPalette p = theme.palette();
         boolean light = p.isLightTheme();
         int radius = iconCornerRadius(size);
+        int top = topRgb & 0x00FFFFFF;
+        int bottom = bottomRgb & 0x00FFFFFF;
 
-        switch (style) {
+        switch (resolved) {
             case MATERIAL_YOU -> {
                 // 莫奈统一配色圆角方砖：深浅色自适应高对比双色组合
                 int tileBg = light
                         ? AeroPalette.withAlpha(AeroPalette.mixRgb(p.glowColor(), 0xFFFFFF, 0.28f), 0xF5)
                         : AeroPalette.withAlpha(AeroPalette.mixRgb(p.glowColor(), p.backdropTop(), 0.25f), 0xF5);
-                int glyphFg = light
-                        ? AeroPalette.withAlpha(AeroPalette.mixRgb(p.accentColor(), 0x101828, 0.30f), 0xFF)
-                        : AeroPalette.withAlpha(AeroPalette.mixRgb(p.accentColor(), 0xFFFFFF, 0.22f), 0xFF);
                 fillRoundedSafe(g, x, y, size, size, radius, tileBg);
                 if (size >= 14) {
                     int rim = light ? 0x26000000 : 0x2AFFFFFF;
                     HdSurfaceRenderer.drawRoundedOutline(g, x, y, size, size, radius, rim);
                 }
-                blitGlyph(g, glyph, x, y, size, glyphFg);
             }
             case COLORFUL_MODERN -> {
-                // 多彩现代图标：柔和投影 + 鲜明双色渐变圆角底板 + 顶部微高光 + 锐利纯白符号
+                // 多彩现代图标：柔和投影 + 鲜明双色渐变圆角底板 + 顶部微高光
                 if (size >= 16) {
                     HdSurfaceRenderer.drawSoftShadow(g, x, y, size, size, 2, 1, 0x3A);
                 }
-                int baseRgb = AeroPalette.mixRgb(glyph.topRgb, glyph.bottomRgb, 0.45f);
+                int baseRgb = AeroPalette.mixRgb(top, bottom, 0.45f);
                 fillRoundedSafe(g, x, y, size, size, radius, 0xFF000000 | baseRgb);
                 // 内部竖向柔和渐变叠层（避开四角防止溢出圆角）
                 int innerPad = Math.max(1, radius / 2);
@@ -218,8 +260,8 @@ public final class ModernAppIconRenderer {
                     g.fillGradient(
                             x + innerPad, y + 1,
                             x + size - innerPad, y + size - 1,
-                            0x88000000 | glyph.topRgb,
-                            0x88000000 | glyph.bottomRgb
+                            0x88000000 | top,
+                            0x88000000 | bottom
                     );
                 }
                 if (size >= 14) {
@@ -227,13 +269,12 @@ public final class ModernAppIconRenderer {
                     g.fill(x + radius, y + 1, x + radius + specW, y + 2, 0x50FFFFFF);
                     HdSurfaceRenderer.drawRoundedOutline(g, x, y, size, size, radius, 0x28FFFFFF);
                 }
-                blitGlyph(g, glyph, x, y, size, glyph.colorfulGlyphArgb);
             }
             case GLASS_AERO -> {
-                // 液态毛玻璃图标：半透明磨砂底板 + 顶部玻璃反光 + 极细亮边 + 微染高对比符号
+                // 液态毛玻璃图标：半透明磨砂底板 + 顶部玻璃反光 + 极细亮边
                 int glassBase = light
-                        ? AeroPalette.mixRgb(0xF0F6FF, glyph.topRgb, 0.18f)
-                        : AeroPalette.mixRgb(0x162030, glyph.topRgb, 0.24f);
+                        ? AeroPalette.mixRgb(0xF0F6FF, top, 0.18f)
+                        : AeroPalette.mixRgb(0x162030, top, 0.24f);
                 int alpha = Math.max(0x78, Math.min(0xCC, Math.round(ModernUiHostConfig.getSurfaceOpacity() * 195f)));
                 fillRoundedSafe(g, x, y, size, size, radius, AeroPalette.withAlpha(glassBase, alpha));
                 if (size >= 12) {
@@ -244,16 +285,72 @@ public final class ModernAppIconRenderer {
                     HdSurfaceRenderer.drawRoundedOutline(g, x, y, size, size, radius,
                             light ? 0x99FFFFFF : 0x55FFFFFF);
                 }
-                int glyphFg = light
-                        ? AeroPalette.withAlpha(AeroPalette.mixRgb(glyph.bottomRgb, 0x101828, 0.25f), 0xFA)
-                        : AeroPalette.withAlpha(AeroPalette.mixRgb(0xFFFFFF, glyph.topRgb, 0.14f), 0xFA);
-                blitGlyph(g, glyph, x, y, size, glyphFg);
             }
             case VANILLA -> {
-                // 不会进入此分支；保底绘制莫奈符号
-                blitGlyph(g, glyph, x, y, size, p.accentColor());
+                // resolved 已归一化为 MATERIAL_YOU，不会进入
             }
         }
+        return fg;
+    }
+
+    /** 按指定统一风格渲染一份附属注册的 {@link ModernAppIconSpec}。 */
+    public static void renderSpec(GuiGraphicsExtractor g, ModernAppIconSpec spec, ModernIconStyle style,
+                                  int x, int y, int size, float partialTick) {
+        if (g == null || spec == null || size <= 0) return;
+        ModernIconStyle resolved = (style == null || !style.isStyled()) ? ModernIconStyle.MATERIAL_YOU : style;
+
+        if (spec.styleRenderer() != null) {
+            spec.styleRenderer().render(resolved, g, x, y, size, partialTick);
+            return;
+        }
+
+        ModernAppIconSpec.TextureAsset styleTex = spec.styleTexture(resolved);
+        if (styleTex != null) {
+            ModernUiPlatform.blitTinted(g, styleTex.texture(),
+                    x, y, 0f, 0f, size, size,
+                    styleTex.texWidth(), styleTex.texHeight(),
+                    styleTex.texWidth(), styleTex.texHeight(),
+                    0xFFFFFFFF);
+            return;
+        }
+
+        int glyphFg = drawStyledPlate(g, resolved, x, y, size,
+                spec.topRgb(), spec.bottomRgb(), spec.colorfulGlyphArgb());
+
+        if (spec.glyphDrawer() != null) {
+            spec.glyphDrawer().draw(g, x, y, size, glyphFg, resolved);
+            return;
+        }
+
+        ModernAppIconSpec.TextureAsset glyphTex = spec.glyphTexture();
+        if (glyphTex != null) {
+            int pad = Math.round(size * spec.glyphPaddingRatio());
+            int inner = Math.max(1, size - pad * 2);
+            ModernUiPlatform.blitTinted(g, glyphTex.texture(),
+                    x + pad, y + pad, 0f, 0f, inner, inner,
+                    glyphTex.texWidth(), glyphTex.texHeight(),
+                    glyphTex.texWidth(), glyphTex.texHeight(),
+                    glyphFg);
+            return;
+        }
+
+        if (spec.builtinIcon() != null) {
+            int pad = Math.max(1, Math.round(size * spec.glyphPaddingRatio()));
+            int inner = Math.max(4, size - pad * 2);
+            FunctionalIconAtlas.draw(g, spec.builtinIcon(), x + pad, y + pad, inner, glyphFg);
+        }
+    }
+
+    /** 供预览卡片或组件实验室按指定符号和风格直接绘制单个高清图标。 */
+    public static void renderGlyphIcon(GuiGraphicsExtractor g, GlyphKind glyph, ModernIconStyle style,
+                                       int x, int y, int size) {
+        if (g == null || glyph == null || size <= 0) return;
+        if (style == ModernIconStyle.VANILLA) {
+            blitGlyph(g, glyph, x, y, size, ModernUiThemeRegistry.active().palette().accentColor());
+            return;
+        }
+        int glyphFg = drawStyledPlate(g, style, x, y, size, glyph.topRgb, glyph.bottomRgb, glyph.colorfulGlyphArgb);
+        blitGlyph(g, glyph, x, y, size, glyphFg);
     }
 
     /** 绘制与当前图标样式协调的现代化桌面文件夹缩略底板。 */

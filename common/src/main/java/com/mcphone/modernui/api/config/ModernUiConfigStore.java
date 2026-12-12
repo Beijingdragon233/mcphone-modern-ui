@@ -7,7 +7,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * 客户端配置持久化存储（UTF-8 Properties，原子写入防损坏，零额外依赖）。
@@ -23,6 +29,7 @@ public final class ModernUiConfigStore {
     private static final String KEY_SURFACE_OPACITY = "surfaceOpacity";
     private static final String KEY_CORNER_RADIUS = "cornerRadius";
     private static final String KEY_ICON_STYLE = "iconStyle";
+    private static final String KEY_ORIGINAL_ICON_APPS = "originalIconApps";
 
     private static volatile Path configPath = Path.of("config", "mcphonemodernui-client.properties");
 
@@ -35,20 +42,31 @@ public final class ModernUiConfigStore {
             boolean backdropBlurEnabled,
             float surfaceOpacity,
             int cornerRadius,
-            String iconStyleId
+            String iconStyleId,
+            Set<String> originalIconApps
     ) {
         public static final Snapshot DEFAULTS = new Snapshot(
-                "m3_pixel_cobalt", true, true, true, 0.72f, 7, "material_you");
+                "m3_pixel_cobalt", true, true, true, 0.72f, 7, "material_you", Set.of());
+
+        public Snapshot {
+            originalIconApps = normalizeAppIds(originalIconApps);
+        }
 
         public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled, boolean backdropBlurEnabled) {
             this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
-                    DEFAULTS.surfaceOpacity(), DEFAULTS.cornerRadius(), DEFAULTS.iconStyleId());
+                    DEFAULTS.surfaceOpacity(), DEFAULTS.cornerRadius(), DEFAULTS.iconStyleId(), Set.of());
         }
 
         public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled,
                         boolean backdropBlurEnabled, float surfaceOpacity, int cornerRadius) {
             this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
-                    surfaceOpacity, cornerRadius, DEFAULTS.iconStyleId());
+                    surfaceOpacity, cornerRadius, DEFAULTS.iconStyleId(), Set.of());
+        }
+
+        public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled,
+                        boolean backdropBlurEnabled, float surfaceOpacity, int cornerRadius, String iconStyleId) {
+            this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
+                    surfaceOpacity, cornerRadius, iconStyleId, Set.of());
         }
     }
 
@@ -83,7 +101,8 @@ public final class ModernUiConfigStore {
         int radius = clampInt(parseInt(props.getProperty(KEY_CORNER_RADIUS), Snapshot.DEFAULTS.cornerRadius()), 0, 12);
         String iconStyle = props.getProperty(KEY_ICON_STYLE, Snapshot.DEFAULTS.iconStyleId()).trim();
         if (iconStyle.isEmpty()) iconStyle = Snapshot.DEFAULTS.iconStyleId();
-        return new Snapshot(themeId, hostAero, sheen, blur, opacity, radius, iconStyle);
+        Set<String> originalIconApps = parseAppIdSet(props.getProperty(KEY_ORIGINAL_ICON_APPS));
+        return new Snapshot(themeId, hostAero, sheen, blur, opacity, radius, iconStyle, originalIconApps);
     }
 
     public static void save(Snapshot snapshot) {
@@ -97,6 +116,7 @@ public final class ModernUiConfigStore {
         props.setProperty(KEY_SURFACE_OPACITY, String.format(java.util.Locale.ROOT, "%.2f", snapshot.surfaceOpacity()));
         props.setProperty(KEY_CORNER_RADIUS, Integer.toString(snapshot.cornerRadius()));
         props.setProperty(KEY_ICON_STYLE, snapshot.iconStyleId() == null ? Snapshot.DEFAULTS.iconStyleId() : snapshot.iconStyleId());
+        props.setProperty(KEY_ORIGINAL_ICON_APPS, String.join(",", normalizeAppIds(snapshot.originalIconApps())));
 
         try {
             Path parent = path.toAbsolutePath().getParent();
@@ -150,5 +170,44 @@ public final class ModernUiConfigStore {
 
     private static int clampInt(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
+    }
+
+    static String normalizeAppId(String raw) {
+        if (raw == null) return "";
+        return raw.trim().toLowerCase(Locale.ROOT);
+    }
+
+    static Set<String> normalizeAppIds(Collection<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Set.of();
+        }
+        TreeSet<String> sorted = new TreeSet<>();
+        for (String id : ids) {
+            String norm = normalizeAppId(id);
+            if (!norm.isEmpty()) {
+                sorted.add(norm);
+            }
+        }
+        if (sorted.isEmpty()) {
+            return Set.of();
+        }
+        return Collections.unmodifiableSet(new LinkedHashSet<>(sorted));
+    }
+
+    private static Set<String> parseAppIdSet(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Set.of();
+        }
+        TreeSet<String> sorted = new TreeSet<>();
+        for (String token : raw.split(",")) {
+            String norm = normalizeAppId(token);
+            if (!norm.isEmpty()) {
+                sorted.add(norm);
+            }
+        }
+        if (sorted.isEmpty()) {
+            return Set.of();
+        }
+        return Collections.unmodifiableSet(new LinkedHashSet<>(sorted));
     }
 }
