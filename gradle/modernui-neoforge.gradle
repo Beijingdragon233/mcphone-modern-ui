@@ -25,6 +25,25 @@ neoForge {
 }
 
 dependencies {
+    components {
+        // Relax org.lwjgl:lwjgl-bom require() to prefer() so Gradle 9 does not conflict with
+        // Minecraft 26.3+/26.4 strictly 3.4.3-mojang* constraints.
+        withModule('org.lwjgl:lwjgl-bom') {
+            allVariants {
+                withDependencyConstraints { constraints ->
+                    constraints.each { c ->
+                        if (c.group == 'org.lwjgl' && c.versionConstraint.requiredVersion) {
+                            def ver = c.versionConstraint.requiredVersion
+                            c.version {
+                                require('')
+                                prefer(ver)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     compileOnly files(mcphoneJar)
     localRuntime files(mcphoneJar)
     testImplementation files(mcphoneJar)

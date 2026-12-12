@@ -4,6 +4,26 @@
   "min_mcphone_version": "1.12.0",
   "targets": [
     {
+      "id": "26.4-neoforge",
+      "minecraft": "26.4",
+      "loader": "neoforge",
+      "java": 25,
+      "compat_layer": "mc264",
+      "graphics_type": "net.minecraft.client.gui.GuiGraphicsExtractor",
+      "uses_identifier": true,
+      "mixin_remap": false
+    },
+    {
+      "id": "26.4-fabric",
+      "minecraft": "26.4",
+      "loader": "fabric",
+      "java": 25,
+      "compat_layer": "mc264",
+      "graphics_type": "net.minecraft.client.gui.GuiGraphicsExtractor",
+      "uses_identifier": true,
+      "mixin_remap": false
+    },
+    {
       "id": "26.3-neoforge",
       "minecraft": "26.3",
       "loader": "neoforge",

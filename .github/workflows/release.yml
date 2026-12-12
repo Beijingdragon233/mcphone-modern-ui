@@ -29,7 +29,7 @@ on:
           - beta
           - alpha
       dry_run:
-        description: 'Dry run: build & verify all 12 targets without committing, tagging, or publishing'
+        description: 'Dry run: build & verify all targets without committing, tagging, or publishing'
         required: false
         type: boolean
         default: false
@@ -95,6 +95,12 @@ jobs:
           if not targets:
               sys.exit('targets.json has no targets')
 
+          unofficial_targets = {
+              '26.1.2-fabric',
+              '26.2-fabric', '26.2-neoforge',
+              '26.3-fabric', '26.3-neoforge',
+              '26.4-fabric', '26.4-neoforge',
+          }
           matrix = []
           for t in targets:
               tid = t['id']
@@ -103,6 +109,7 @@ jobs:
               java_ver = int(t['java'])
               gradle_java = 25 if java_ver >= 25 else (17 if tid == '1.20.1-forge' else 21)
               jdks = sorted({java_ver, gradle_java})
+              is_unofficial = tid in unofficial_targets
               matrix.append({
                   'id': tid,
                   'minecraft': t['minecraft'],
@@ -110,6 +117,8 @@ jobs:
                   'java': java_ver,
                   'gradle_java': gradle_java,
                   'jdk_list': '\n'.join(str(j) for j in jdks),
+                  'cf_deps': 'mcphone-more-versions(required)' if is_unofficial else 'mcphone(required)',
+                  'mr_deps': 'F3K6x4sG(required)' if is_unofficial else 'mcphone(required)',
               })
 
           print('matrix=' + json.dumps(matrix))
@@ -397,6 +406,7 @@ jobs:
           loaders: ${{ matrix.t.loader }}
           game-versions: ${{ matrix.t.minecraft }}
           java: ${{ matrix.t.java }}
+          dependencies: ${{ matrix.t.mr_deps }}
 
       - name: Publish to CurseForge
         if: steps.creds.outputs.curseforge == 'true'
@@ -412,4 +422,4 @@ jobs:
           loaders: ${{ matrix.t.loader }}
           game-versions: ${{ matrix.t.minecraft }}
           java: ${{ matrix.t.java }}
-          dependencies: ''
+          dependencies: ${{ matrix.t.cf_deps }}
