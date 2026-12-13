@@ -1,7 +1,9 @@
 package com.mcphone.modernui.api.widget;
 
 import com.mcphone.modernui.api.component.AeroBottomNavBar;
+import com.mcphone.modernui.api.config.ModernUiHostConfig;
 import com.mcphone.modernui.api.motion.SmoothValue;
+import com.mcphone.modernui.api.motion.SpringValue;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 
@@ -24,6 +26,8 @@ public class AeroTabScaffold extends AbstractModernWidget {
     private final AeroBottomNavBar navBar = new AeroBottomNavBar();
     private final List<ModernWidget> pages = new ArrayList<>();
     private final SmoothValue railIndicator = new SmoothValue(0f, 16f);
+    private final SpringValue tabSlide = SpringValue.snappy(0f);
+    private int lastSelectedIndex;
     private int gap = 4;
     private boolean adaptiveRail;
     private int railWidth = 42;
@@ -31,6 +35,14 @@ public class AeroTabScaffold extends AbstractModernWidget {
 
     public AeroTabScaffold() {
         navBar.onSelect(idx -> {
+            if (idx != lastSelectedIndex && ModernUiHostConfig.getMotionProfile().isRichEffectsEnabled()) {
+                float dir = idx > lastSelectedIndex ? 1f : -1f;
+                tabSlide.snap(dir * Math.min(28f, Math.max(12f, width * 0.16f)));
+                tabSlide.setTarget(0f);
+            } else {
+                tabSlide.snap(0f);
+            }
+            lastSelectedIndex = idx;
             railIndicator.setTarget(idx);
             for (int i = 0; i < pages.size(); i++) {
                 if (i != idx) pages.get(i).onInputCancelled();
@@ -122,7 +134,17 @@ public class AeroTabScaffold extends AbstractModernWidget {
         }
         ModernWidget active = activePage();
         if (active != null && active.visible()) {
-            active.render(g);
+            float slideX = tabSlide.update(g.deltaSeconds());
+            if (Math.abs(slideX) > 0.25f) {
+                int bodyX = usingRail ? x + Math.min(railWidth, Math.max(32, width / 5)) + gap : x;
+                int bodyW = usingRail ? Math.max(0, width - (bodyX - x)) : width;
+                int bodyH = usingRail ? height : Math.max(0, height - navBar.preferredHeight(width) - gap);
+                g.clipped(bodyX, y, bodyW, bodyH, () ->
+                        g.withTransform(slideX, 0f, bodyX + bodyW * 0.5f, y + bodyH * 0.5f, 1f, () ->
+                                active.render(g)));
+            } else {
+                active.render(g);
+            }
         }
         if (!usingRail) {
             navBar.render(g);

@@ -1,12 +1,15 @@
 package com.mcphone.modernui.api.component;
 
+import com.mcphone.modernui.api.config.ModernUiHostConfig;
+import com.mcphone.modernui.api.motion.RippleEffect;
+import com.mcphone.modernui.api.motion.SpringValue;
 import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AbstractModernWidget;
 
 /**
- * Material 3 Expressive 悬浮操作按钮（Floating Action Button）。
+ * Material 3 Expressive 悬浮操作按钮（Floating Action Button，内置悬停微浮、按压回弹与点击涟漪）。
  *
  * <p>支持标准方圆角图标 FAB（如 {@code "+"}）和扩展胶囊 FAB（图标 + 文字），
  * 可直接通过 {@link com.mcphone.modernui.api.page.ModernPhonePage#setFab(AeroFab)} 悬浮固定在右下角。</p>
@@ -18,6 +21,8 @@ public class AeroFab extends AbstractModernWidget {
     private final Runnable onClick;
     private boolean pressed;
     private int fabHeight = 22;
+    private final SpringValue pressScale = SpringValue.snappy(1f);
+    private final RippleEffect ripple = new RippleEffect();
 
     /** 创建标准圆角方块 FAB（例如 "+"、"✎"）。 */
     public AeroFab(String icon, Runnable onClick) {
@@ -55,46 +60,58 @@ public class AeroFab extends AbstractModernWidget {
     @Override
     public void render(AeroGraphics g) {
         if (!visible) return;
-        boolean hov = g.hovered(x, y, width, height);
+        boolean hov = enabled && g.hovered(x, y, width, height);
         float hover = updateHover(hov, g.deltaSeconds());
         AeroPalette p = g.palette();
 
-        int r = g.theme().isMaterialExpressive()
-                ? (pressed ? Math.max(4, height / 4) : (isExtended() ? height / 2 : Math.min(8, height / 3 + 1)))
-                : 4;
+        boolean rich = ModernUiHostConfig.getMotionProfile().isRichEffectsEnabled();
+        pressScale.setTarget((enabled && rich) ? (pressed ? 0.92f : (hov ? 1.05f : 1f)) : 1f);
+        float scale = rich ? pressScale.update(g.deltaSeconds()) : 1f;
+        float liftY = (rich && hov && !pressed) ? -0.8f * hover : 0f;
 
-        // 悬浮高度投影
-        int shadowAlpha = p.isLightTheme() ? 0x36 : 0x56;
-        g.fillRounded(x, y + 2, width, height, r, shadowAlpha << 24);
+        g.withTransform(0f, liftY, x + width * 0.5f, y + height * 0.5f, scale, () -> {
+            int r = g.theme().isMaterialExpressive()
+                    ? (pressed ? Math.max(4, height / 4) : (isExtended() ? height / 2 : Math.min(8, height / 3 + 1)))
+                    : 4;
 
-        int bg = p.accentColor();
-        if (!enabled) {
-            bg = AeroPalette.scaleAlpha(p.insetBackground(), 0.72f);
-        } else {
-            int stateTint = AeroPalette.isLightColor(bg) ? 0xFF000000 : 0xFFFFFFFF;
-            if (pressed) {
-                bg = AeroPalette.lerpArgb(bg, stateTint, 0.18f);
-            } else if (hover > 0.01f) {
-                bg = AeroPalette.lerpArgb(bg, stateTint, hover * 0.12f);
+            // 悬浮高度投影
+            int shadowAlpha = p.isLightTheme() ? 0x36 : 0x56;
+            g.fillRounded(x, y + 2, width, height, r, shadowAlpha << 24);
+
+            int bg = p.accentColor();
+            if (!enabled) {
+                bg = AeroPalette.scaleAlpha(p.insetBackground(), 0.72f);
+            } else {
+                int stateTint = AeroPalette.isLightColor(bg) ? 0xFF000000 : 0xFFFFFFFF;
+                if (pressed) {
+                    bg = AeroPalette.lerpArgb(bg, stateTint, 0.18f);
+                } else if (hover > 0.01f) {
+                    bg = AeroPalette.lerpArgb(bg, stateTint, hover * 0.12f);
+                }
             }
-        }
-        g.fillRounded(x, y, width, height, r, bg);
+            g.fillRounded(x, y, width, height, r, bg);
 
-        int fg = enabled ? AeroPalette.contrastText(bg) : p.textDisabled();
-        String display = isExtended()
-                ? (icon.isEmpty() ? label : (icon + " " + label))
-                : icon;
-        String clipped = g.ellipsize(display, Math.max(6, width - 6));
-        int tw = g.font().width(clipped);
-        int tx = x + (width - tw) / 2;
-        int ty = y + (height - g.font().lineHeight) / 2;
-        g.drawText(clipped, tx, ty, fg);
+            int fg = enabled ? AeroPalette.contrastText(bg) : p.textDisabled();
+            if (ripple.isActive()) {
+                ripple.render(g, x, y, width, height, AeroPalette.isLightColor(fg) ? 0xFFFFFF : 0x000000);
+            }
+
+            String display = isExtended()
+                    ? (icon.isEmpty() ? label : (icon + " " + label))
+                    : icon;
+            String clipped = g.ellipsize(display, Math.max(6, width - 6));
+            int tw = g.font().width(clipped);
+            int tx = x + (width - tw) / 2;
+            int ty = y + (height - g.font().lineHeight) / 2;
+            g.drawText(clipped, tx, ty, fg);
+        });
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!visible || !enabled || button != ModernWidget.BUTTON_LEFT || !contains(mouseX, mouseY)) return false;
         pressed = true;
+        ripple.trigger((float) mouseX, (float) mouseY, x, y, width, height);
         return true;
     }
 
@@ -102,6 +119,7 @@ public class AeroFab extends AbstractModernWidget {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (!pressed || button != ModernWidget.BUTTON_LEFT) return false;
         pressed = false;
+        ripple.release();
         if (enabled && contains(mouseX, mouseY) && onClick != null) {
             onClick.run();
         }
@@ -111,5 +129,6 @@ public class AeroFab extends AbstractModernWidget {
     @Override
     public void onInputCancelled() {
         pressed = false;
+        ripple.cancel();
     }
 }

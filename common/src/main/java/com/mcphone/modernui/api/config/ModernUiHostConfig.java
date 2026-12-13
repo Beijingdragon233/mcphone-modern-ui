@@ -1,5 +1,6 @@
 package com.mcphone.modernui.api.config;
 
+import com.mcphone.modernui.api.motion.MotionProfile;
 import com.mcphone.modernui.api.theme.ModernIconStyle;
 import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 
@@ -22,6 +23,7 @@ public final class ModernUiHostConfig {
     private static volatile int cornerRadius = ModernUiConfigStore.Snapshot.DEFAULTS.cornerRadius();
     private static volatile ModernIconStyle iconStyle = ModernIconStyle.fromId(ModernUiConfigStore.Snapshot.DEFAULTS.iconStyleId());
     private static volatile Set<String> originalIconApps = ModernUiConfigStore.Snapshot.DEFAULTS.originalIconApps();
+    private static volatile MotionProfile motionProfile = MotionProfile.fromId(ModernUiConfigStore.Snapshot.DEFAULTS.motionProfileId());
 
     private ModernUiHostConfig() {}
 
@@ -37,6 +39,7 @@ public final class ModernUiHostConfig {
             cornerRadius = snap.cornerRadius();
             iconStyle = ModernIconStyle.fromId(snap.iconStyleId());
             originalIconApps = snap.originalIconApps();
+            motionProfile = MotionProfile.fromId(snap.motionProfileId());
             loaded = true;
             ModernUiThemeRegistry.applyPersistedTheme(snap.themeId());
         }
@@ -205,6 +208,26 @@ public final class ModernUiHostConfig {
         }
     }
 
+    /** 全局动效手感档位（灵动弹簧 / 柔和顺滑 / 极速直达 / 减弱动效）。 */
+    public static MotionProfile getMotionProfile() {
+        ensureLoaded();
+        return motionProfile;
+    }
+
+    public static void setMotionProfile(MotionProfile profile) {
+        ensureLoaded();
+        MotionProfile resolved = profile == null ? MotionProfile.EXPRESSIVE : profile;
+        if (motionProfile == resolved) return;
+        motionProfile = resolved;
+        persistCurrent();
+    }
+
+    public static MotionProfile cycleMotionProfile() {
+        MotionProfile next = getMotionProfile().next();
+        setMotionProfile(next);
+        return next;
+    }
+
     public static void persistCurrent() {
         if (!loaded) return;
         String activeId = ModernUiThemeRegistry.activeIdWithoutSaving();
@@ -216,7 +239,8 @@ public final class ModernUiHostConfig {
                 surfaceOpacity,
                 cornerRadius,
                 iconStyle.id(),
-                originalIconApps
+                originalIconApps,
+                motionProfile.id()
         ));
     }
 }

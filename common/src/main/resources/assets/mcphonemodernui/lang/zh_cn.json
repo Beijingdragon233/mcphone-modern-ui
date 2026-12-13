@@ -26,6 +26,10 @@
   "mcphonemodernui.icon_style.colorful_modern": "多彩现代",
   "mcphonemodernui.icon_style.glass_aero": "液态毛玻璃",
   "mcphonemodernui.icon_style.vanilla": "原版图标",
+  "mcphonemodernui.motion_profile.expressive": "灵动弹簧",
+  "mcphonemodernui.motion_profile.gentle": "柔和顺滑",
+  "mcphonemodernui.motion_profile.snappy": "极速直达",
+  "mcphonemodernui.motion_profile.reduced": "减弱动效",
 
   "mcphonemodernui.quick.tile.theme": "主题",
   "mcphonemodernui.quick.tile.blur": "毛玻璃",
@@ -81,6 +85,8 @@
   "mcphonemodernui.showcase.controls.per_app_icons": "单独应用原本图标",
   "mcphonemodernui.showcase.controls.per_app_icons_none": "全部跟随全局图标样式",
   "mcphonemodernui.showcase.controls.per_app_icons_count": "已单独保留 %s 个应用原图标",
+  "mcphonemodernui.showcase.controls.motion_profile": "系统动效手感",
+  "mcphonemodernui.showcase.controls.motion_profile_changed": "动效手感: %s",
 
   "mcphonemodernui.per_app_icons.title": "单独应用原本图标",
   "mcphonemodernui.per_app_icons.summary": "全局样式: %s · 单独原版: %s",

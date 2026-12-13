@@ -2,9 +2,10 @@ package com.mcphone.modernui.api.overlay;
 
 import com.mcphone.modernui.api.component.AeroButton;
 import com.mcphone.modernui.api.component.AeroLabel;
+import com.mcphone.modernui.api.config.ModernUiHostConfig;
 import com.mcphone.modernui.api.i18n.ModernI18n;
 import com.mcphone.modernui.api.input.ModernKeyCodes;
-import com.mcphone.modernui.api.motion.SmoothValue;
+import com.mcphone.modernui.api.motion.SpringValue;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AeroColumn;
@@ -32,7 +33,7 @@ public class AeroDialog implements ModernOverlay {
     private boolean dismissible = true;
     private Runnable onDismiss;
 
-    private final SmoothValue progress = new SmoothValue(0f, 16f);
+    private final SpringValue progress = SpringValue.spatial(0f);
     private boolean dismissing;
     private boolean finished;
     private boolean built;
@@ -168,8 +169,8 @@ public class AeroDialog implements ModernOverlay {
     }
 
     private int animatedOffsetY() {
-        float p = Math.max(0f, Math.min(1f, progress.value()));
-        return Math.round((1f - p) * 14f);
+        float p = Math.max(0f, Math.min(1.1f, progress.value()));
+        return Math.round((1f - p) * 10f);
     }
 
     private void layoutWithOffset(int offsetY) {
@@ -199,10 +200,15 @@ public class AeroDialog implements ModernOverlay {
         int panelTint = pal.isLightTheme() ? 0xF5F4F7FC : 0xF51A202C;
         int scaledTint = AeroPalette.scaleAlpha(panelTint, alpha);
 
-        g.drawGlassPanel(boxX, dy, boxW, boxH, radius, scaledTint);
-        if (alpha > 0.2f && contentWrapper != null) {
-            g.clipped(boxX + 1, dy + 1, Math.max(0, boxW - 2), Math.max(0, boxH - 2), () -> contentWrapper.render(g));
-        }
+        float scale = ModernUiHostConfig.getMotionProfile().isRichEffectsEnabled()
+                ? Math.max(0.84f, 0.90f + 0.10f * p)
+                : 1f;
+        g.withTransform(0f, 0f, boxX + boxW * 0.5f, dy + boxH * 0.5f, scale, () -> {
+            g.drawGlassPanel(boxX, dy, boxW, boxH, radius, scaledTint);
+            if (alpha > 0.2f && contentWrapper != null) {
+                g.clipped(boxX + 1, dy + 1, Math.max(0, boxW - 2), Math.max(0, boxH - 2), () -> contentWrapper.render(g));
+            }
+        });
     }
 
     @Override

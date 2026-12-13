@@ -353,10 +353,15 @@ public final class ModernAppIconRenderer {
         blitGlyph(g, glyph, x, y, size, glyphFg);
     }
 
+    /** 当前配置下是否启用现代化文件夹底板。 */
+    public static boolean isModernFolderPlateActive() {
+        return ModernUiHostConfig.isHostAeroEnabled() && ModernUiHostConfig.getIconStyle().isStyled();
+    }
+
     /** 绘制与当前图标样式协调的现代化桌面文件夹缩略底板。 */
     public static boolean drawModernFolderPlate(GuiGraphicsExtractor g, int x, int y, int size, float opacity) {
         ModernIconStyle style = ModernUiHostConfig.getIconStyle();
-        if (!ModernUiHostConfig.isHostAeroEnabled() || !style.isStyled()) {
+        if (!isModernFolderPlateActive()) {
             return false;
         }
         ModernUiTheme theme = ModernUiThemeRegistry.active();

@@ -30,6 +30,7 @@ public final class ModernUiConfigStore {
     private static final String KEY_CORNER_RADIUS = "cornerRadius";
     private static final String KEY_ICON_STYLE = "iconStyle";
     private static final String KEY_ORIGINAL_ICON_APPS = "originalIconApps";
+    private static final String KEY_MOTION_PROFILE = "motionProfile";
 
     private static volatile Path configPath = Path.of("config", "mcphonemodernui-client.properties");
 
@@ -43,30 +44,41 @@ public final class ModernUiConfigStore {
             float surfaceOpacity,
             int cornerRadius,
             String iconStyleId,
-            Set<String> originalIconApps
+            Set<String> originalIconApps,
+            String motionProfileId
     ) {
         public static final Snapshot DEFAULTS = new Snapshot(
-                "m3_pixel_cobalt", true, true, true, 0.72f, 7, "material_you", Set.of());
+                "m3_pixel_cobalt", true, true, true, 0.72f, 7, "material_you", Set.of(), "expressive");
 
         public Snapshot {
             originalIconApps = normalizeAppIds(originalIconApps);
+            if (motionProfileId == null || motionProfileId.isBlank()) {
+                motionProfileId = "expressive";
+            }
         }
 
         public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled, boolean backdropBlurEnabled) {
             this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
-                    DEFAULTS.surfaceOpacity(), DEFAULTS.cornerRadius(), DEFAULTS.iconStyleId(), Set.of());
+                    DEFAULTS.surfaceOpacity(), DEFAULTS.cornerRadius(), DEFAULTS.iconStyleId(), Set.of(), DEFAULTS.motionProfileId());
         }
 
         public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled,
                         boolean backdropBlurEnabled, float surfaceOpacity, int cornerRadius) {
             this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
-                    surfaceOpacity, cornerRadius, DEFAULTS.iconStyleId(), Set.of());
+                    surfaceOpacity, cornerRadius, DEFAULTS.iconStyleId(), Set.of(), DEFAULTS.motionProfileId());
         }
 
         public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled,
                         boolean backdropBlurEnabled, float surfaceOpacity, int cornerRadius, String iconStyleId) {
             this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
-                    surfaceOpacity, cornerRadius, iconStyleId, Set.of());
+                    surfaceOpacity, cornerRadius, iconStyleId, Set.of(), DEFAULTS.motionProfileId());
+        }
+
+        public Snapshot(String themeId, boolean hostAeroEnabled, boolean hostScreenSheenEnabled,
+                        boolean backdropBlurEnabled, float surfaceOpacity, int cornerRadius,
+                        String iconStyleId, Set<String> originalIconApps) {
+            this(themeId, hostAeroEnabled, hostScreenSheenEnabled, backdropBlurEnabled,
+                    surfaceOpacity, cornerRadius, iconStyleId, originalIconApps, DEFAULTS.motionProfileId());
         }
     }
 
@@ -102,7 +114,9 @@ public final class ModernUiConfigStore {
         String iconStyle = props.getProperty(KEY_ICON_STYLE, Snapshot.DEFAULTS.iconStyleId()).trim();
         if (iconStyle.isEmpty()) iconStyle = Snapshot.DEFAULTS.iconStyleId();
         Set<String> originalIconApps = parseAppIdSet(props.getProperty(KEY_ORIGINAL_ICON_APPS));
-        return new Snapshot(themeId, hostAero, sheen, blur, opacity, radius, iconStyle, originalIconApps);
+        String motionProfile = props.getProperty(KEY_MOTION_PROFILE, Snapshot.DEFAULTS.motionProfileId()).trim();
+        if (motionProfile.isEmpty()) motionProfile = Snapshot.DEFAULTS.motionProfileId();
+        return new Snapshot(themeId, hostAero, sheen, blur, opacity, radius, iconStyle, originalIconApps, motionProfile);
     }
 
     public static void save(Snapshot snapshot) {
@@ -117,6 +131,7 @@ public final class ModernUiConfigStore {
         props.setProperty(KEY_CORNER_RADIUS, Integer.toString(snapshot.cornerRadius()));
         props.setProperty(KEY_ICON_STYLE, snapshot.iconStyleId() == null ? Snapshot.DEFAULTS.iconStyleId() : snapshot.iconStyleId());
         props.setProperty(KEY_ORIGINAL_ICON_APPS, String.join(",", normalizeAppIds(snapshot.originalIconApps())));
+        props.setProperty(KEY_MOTION_PROFILE, snapshot.motionProfileId() == null ? Snapshot.DEFAULTS.motionProfileId() : snapshot.motionProfileId());
 
         try {
             Path parent = path.toAbsolutePath().getParent();

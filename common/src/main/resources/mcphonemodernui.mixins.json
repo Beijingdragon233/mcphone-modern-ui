@@ -4,6 +4,7 @@
   "package": "com.mcphone.modernui.mixin",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "ChatNavigationBarMixin",
     "HomeBackdropMixin",
     "HomeDragIconMixin",
     "HomeFolderViewMixin",

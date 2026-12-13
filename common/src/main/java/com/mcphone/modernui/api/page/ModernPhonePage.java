@@ -4,6 +4,9 @@ import com.november.mcphone.api.client.ui.IPhonePage;
 import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.api.component.AeroFab;
 import com.mcphone.modernui.api.config.ModernUiHostConfig;
+import com.mcphone.modernui.api.motion.MotionEasing;
+import com.mcphone.modernui.api.motion.MotionProfile;
+import com.mcphone.modernui.api.motion.SpringValue;
 import com.mcphone.modernui.api.overlay.AeroBottomSheet;
 import com.mcphone.modernui.api.overlay.AeroDialog;
 import com.mcphone.modernui.api.overlay.ModernOverlay;
@@ -44,6 +47,7 @@ public class ModernPhonePage implements IPhonePage {
     private long lastFrameNanos;
     private String toastText;
     private float toastRemainingSeconds;
+    private final SpringValue toastPop = SpringValue.spatial(0f);
     private AeroFab pageFab;
 
     // 页面转场动画状态
@@ -185,6 +189,8 @@ public class ModernPhonePage implements IPhonePage {
     public final void showToast(String message, float durationSeconds) {
         this.toastText = message;
         this.toastRemainingSeconds = Math.max(0.5f, durationSeconds);
+        this.toastPop.snap(0f);
+        this.toastPop.setTarget(1f);
     }
 
     public final void showToast(String message) {
@@ -277,8 +283,17 @@ public class ModernPhonePage implements IPhonePage {
         int bodyW = Math.max(0, w - 8);
 
         if (transitioningOut != null && transitionProgress < 1f) {
-            transitionProgress = Math.min(1f, transitionProgress + dt / TRANSITION_DURATION_SECONDS);
-            float eased = easeOutCubic(transitionProgress);
+            MotionProfile profile = ModernUiHostConfig.getMotionProfile();
+            if (profile.isReduced()) {
+                transitionProgress = 1f;
+                transitioningOut = null;
+                relayoutCurrent();
+                current.rootWidget().render(g);
+                return;
+            }
+            float effectiveDuration = Math.max(0.06f, TRANSITION_DURATION_SECONDS / profile.speedMultiplier());
+            transitionProgress = Math.min(1f, transitionProgress + dt / effectiveDuration);
+            float eased = MotionEasing.emphasizedDecelerate(transitionProgress);
 
             ModernSubPage bottomPage = transitionForward ? transitioningOut : current;
             ModernSubPage topPage = transitionForward ? current : transitioningOut;
@@ -390,27 +405,36 @@ public class ModernPhonePage implements IPhonePage {
     }
 
     private void renderToast(AeroGraphics g, int x, int y, int w, int h) {
-        float alpha = Math.min(1f, toastRemainingSeconds * 2.5f);
+        float pop = toastPop.update(g.deltaSeconds());
+        float alpha = Math.min(1f, Math.min(Math.max(0f, pop), toastRemainingSeconds * 2.5f));
         String msg = g.ellipsize(toastText, Math.max(20, w - 24));
         int tw = Math.min(w - 12, g.font().width(msg) + 16);
         int th = 16;
         int tx = x + (w - tw) / 2;
-        int ty = y + h - th - 6;
+        int riseOffset = ModernUiHostConfig.getMotionProfile().isRichEffectsEnabled()
+                ? Math.round((1f - pop) * 10f)
+                : 0;
+        int ty = y + h - th - 6 + riseOffset;
+        float scale = ModernUiHostConfig.getMotionProfile().isRichEffectsEnabled()
+                ? Math.max(0.86f, 0.92f + 0.08f * pop)
+                : 1f;
 
-        if (g.theme().isMaterialExpressive()) {
-            AeroPalette p = g.palette();
-            int bg = p.isLightTheme() ? 0xEE222731 : 0xEEF1F4FA;
-            int fg = p.isLightTheme() ? 0xFFF5F8FF : 0xFF141820;
-            g.fillRounded(tx, ty, tw, th, th / 2, AeroPalette.scaleAlpha(bg, alpha));
-            g.drawText(msg, tx + (tw - g.font().width(msg)) / 2, ty + (th - g.font().lineHeight) / 2,
-                    AeroPalette.scaleAlpha(fg, alpha));
-            return;
-        }
+        g.withTransform(0f, 0f, tx + tw * 0.5f, ty + th * 0.5f, scale, () -> {
+            if (g.theme().isMaterialExpressive()) {
+                AeroPalette p = g.palette();
+                int bg = p.isLightTheme() ? 0xEE222731 : 0xEEF1F4FA;
+                int fg = p.isLightTheme() ? 0xFFF5F8FF : 0xFF141820;
+                g.fillRounded(tx, ty, tw, th, th / 2, AeroPalette.scaleAlpha(bg, alpha));
+                g.drawText(msg, tx + (tw - g.font().width(msg)) / 2, ty + (th - g.font().lineHeight) / 2,
+                        AeroPalette.scaleAlpha(fg, alpha));
+                return;
+            }
 
-        int tint = AeroPalette.scaleAlpha(g.palette().glassTint(), alpha);
-        g.drawGlassPanel(tx, ty, tw, th, 3, tint);
-        int textColor = AeroPalette.scaleAlpha(g.palette().textPrimary(), alpha);
-        g.drawTextWithHalo(msg, tx + (tw - g.font().width(msg)) / 2, ty + (th - g.font().lineHeight) / 2, textColor);
+            int tint = AeroPalette.scaleAlpha(g.palette().glassTint(), alpha);
+            g.drawGlassPanel(tx, ty, tw, th, 3, tint);
+            int textColor = AeroPalette.scaleAlpha(g.palette().textPrimary(), alpha);
+            g.drawTextWithHalo(msg, tx + (tw - g.font().width(msg)) / 2, ty + (th - g.font().lineHeight) / 2, textColor);
+        });
     }
 
     private void relayoutCurrent() {

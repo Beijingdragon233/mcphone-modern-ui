@@ -17,6 +17,7 @@ import com.mcphone.modernui.api.component.AeroFab;
 import com.mcphone.modernui.api.component.AeroImage;
 import com.mcphone.modernui.api.component.AeroListTile;
 import com.mcphone.modernui.api.component.AeroSegmentedButton;
+import com.mcphone.modernui.api.component.AeroShimmer;
 import com.mcphone.modernui.api.component.AeroTextArea;
 import com.mcphone.modernui.api.component.AeroTextField;
 import com.mcphone.modernui.api.config.ModernUiConfigStore;
@@ -24,7 +25,11 @@ import com.mcphone.modernui.api.config.ModernUiHostConfig;
 import com.mcphone.modernui.api.i18n.ModernI18n;
 import com.mcphone.modernui.api.input.ModernKeyCodes;
 import com.mcphone.modernui.api.input.ModernTextInputBridge;
+import com.mcphone.modernui.api.motion.MotionEasing;
+import com.mcphone.modernui.api.motion.MotionProfile;
+import com.mcphone.modernui.api.motion.RippleEffect;
 import com.mcphone.modernui.api.motion.SmoothValue;
+import com.mcphone.modernui.api.motion.SpringValue;
 import com.mcphone.modernui.api.overlay.AeroBottomSheet;
 import com.mcphone.modernui.api.overlay.AeroDialog;
 import com.mcphone.modernui.api.page.ModernPhonePage;
@@ -47,6 +52,7 @@ import com.mcphone.modernui.api.widget.AeroScrollView;
 import com.mcphone.modernui.api.widget.AeroSplitPane;
 import com.mcphone.modernui.api.widget.AeroTabScaffold;
 import com.mcphone.modernui.api.widget.ModernWidget;
+import com.mcphone.modernui.client.host.PhoneMotionController;
 import com.mcphone.modernui.client.host.QuickControlCenter;
 import com.november.mcphone.api.client.ui.PhoneViewport;
 
@@ -214,6 +220,7 @@ public final class ModernUiSelfTest {
         ModernUiHostConfig.setSurfaceOpacity(0.55f);
         ModernUiHostConfig.setCornerRadius(11);
         ModernUiHostConfig.setIconStyle(ModernIconStyle.COLORFUL_MODERN);
+        ModernUiHostConfig.setMotionProfile(MotionProfile.SNAPPY);
         ModernUiHostConfig.setOriginalIconApp("mcphoneonlinereader:reader", true);
         ModernUiHostConfig.setOriginalIconApp("  MCPHONE:Camera ", true);
 
@@ -228,6 +235,8 @@ public final class ModernUiSelfTest {
         assertTrue(ModernUiHostConfig.getCornerRadius() == 11, "重启后应恢复 cornerRadius=11");
         assertTrue(ModernUiHostConfig.getIconStyle() == ModernIconStyle.COLORFUL_MODERN,
                 "重启后应恢复 iconStyle=colorful_modern");
+        assertTrue(ModernUiHostConfig.getMotionProfile() == MotionProfile.SNAPPY,
+                "重启后应恢复 motionProfile=snappy");
         assertTrue(ModernUiHostConfig.getOriginalIconApps().size() == 2,
                 "重启后应恢复 2 个单独原版图标应用，实际 " + ModernUiHostConfig.getOriginalIconApps().size());
         assertTrue(ModernUiHostConfig.isOriginalIconApp("mcphone:camera"),
@@ -250,6 +259,7 @@ public final class ModernUiSelfTest {
 
         ModernUiHostConfig.setHostAeroEnabled(true);
         ModernUiHostConfig.setIconStyle(ModernIconStyle.MATERIAL_YOU);
+        ModernUiHostConfig.setMotionProfile(MotionProfile.EXPRESSIVE);
     }
 
     private static void testModernAppIcons() {
@@ -369,12 +379,158 @@ public final class ModernUiSelfTest {
     }
 
     private static void testSmoothValue() {
+        ModernUiHostConfig.setMotionProfile(MotionProfile.EXPRESSIVE);
         SmoothValue sv = new SmoothValue(0f, 12f);
         sv.setTarget(1f);
         for (int i = 0; i < 60; i++) {
             sv.update(0.016f);
         }
         assertTrue(sv.value() > 0.99f, "SmoothValue 应平滑收敛到目标值");
+
+        // 弹簧物理：灵动档位应存在轻微过冲并稳定收敛
+        SpringValue spring = SpringValue.spatial(0f);
+        spring.setTarget(1f);
+        float maxVal = 0f;
+        for (int i = 0; i < 90; i++) {
+            maxVal = Math.max(maxVal, spring.update(0.016f));
+        }
+        assertTrue(maxVal > 1.005f && maxVal < 1.12f, "Expressive 空间弹簧应有细腻过冲，实际峰值 " + maxVal);
+        assertTrue(spring.isSettled() && Math.abs(spring.value() - 1f) < 0.002f, "弹簧最终应稳定收敛到 1.0");
+
+        // 减弱动效档位应立即到位
+        ModernUiHostConfig.setMotionProfile(MotionProfile.REDUCED);
+        SpringValue reducedSpring = SpringValue.spatial(0f);
+        reducedSpring.setTarget(1f);
+        assertTrue(Math.abs(reducedSpring.update(0.016f) - 1f) < 0.001f, "REDUCED 档位弹簧应立即到位");
+        ModernUiHostConfig.setMotionProfile(MotionProfile.EXPRESSIVE);
+
+        // 涟漪波纹生命周期
+        RippleEffect ripple = new RippleEffect();
+        ripple.trigger(50f, 10f, 0, 0, 100, 20);
+        assertTrue(ripple.isActive(), "触发后涟漪应处于激活态");
+        for (int i = 0; i < 10; i++) ripple.update(0.016f);
+        assertTrue(ripple.radiusProgress() > 0.3f, "按住期间涟漪应持续扩散");
+        ripple.release();
+        for (int i = 0; i < 40; i++) ripple.update(0.016f);
+        assertTrue(!ripple.isActive(), "松开后涟漪应平滑淡出并结束");
+
+        // 缓动曲线与骨架屏
+        assertTrue(MotionEasing.emphasizedDecelerate(0f) == 0f && MotionEasing.emphasizedDecelerate(1f) == 1f,
+                "emphasizedDecelerate 端点应严格为 0 与 1");
+        assertTrue(MotionEasing.emphasizedDecelerate(0.5f) > 0.85f, "emphasizedDecelerate 中点应快于线性");
+        assertTrue(new AeroShimmer(3).lineHeight(7).lineGap(4).preferredHeight(120) == 29, "AeroShimmer 高度计算错误");
+
+        // 系统级动效控制器：从角落 App 图标放大展开、应用内底栏/子页方向感知、退出缩回图标与文件夹缩回
+        PhoneMotionController mc = new PhoneMotionController();
+        int cLeft = 10, cTop = 12, cW = 120, cH = 176;
+        // 1. 模拟悬停并点击右下角图标 (104, 158, 22x22) 打开聊天
+        PhoneMotionController.recordHoveredIcon(104, 158, 22, true);
+        PhoneMotionController.setPointerDown(true, 110, 165);
+        mc.stepPageTransition("MAIN", false, cLeft, cTop, cW, cH, 0.016f);
+        PhoneMotionController.Transform openT = mc.stepPageTransition("CHAT", false, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(mc.activeTransition() == PhoneMotionController.TransitionKind.APP_OPEN, "MAIN -> CHAT 应触发 APP_OPEN");
+        assertTrue(mc.hasActiveAppCloseOrigin(), "打开桌面 App 后应锁定其桌面图标作为退出缩回目标");
+        assertTrue(!openT.needsDesktopBackdrop(), "APP_OPEN 时桌面图标应立即退场，不应残留渲染在半透明应用背后");
+        assertTrue(openT.scale() < 0.55f, "APP_OPEN 首帧应从接近 App 图标的较小缩放开始放大，实际 " + openT.scale());
+        assertTrue(openT.tx() > 0f && openT.ty() > 0f, "点击右下角图标时首帧应从右下方图标处展开");
+        assertTrue(openT.hasClip(), "APP_OPEN 必须携带虚拟屏幕内动态裁剪框");
+        PhoneMotionController.ClipRect firstClip = openT.clip();
+        assertTrue(firstClip.left() >= cLeft && firstClip.top() >= cTop
+                        && firstClip.right() <= cLeft + cW && firstClip.bottom() <= cTop + cH,
+                "APP_OPEN 首帧裁剪框不得越出虚拟屏幕内容区: " + firstClip);
+        assertTrue((firstClip.right() - firstClip.left()) < cW && (firstClip.bottom() - firstClip.top()) < cH,
+                "APP_OPEN 首帧裁剪框应从图标尺寸平滑扩张，而非一步占满全屏: " + firstClip);
+        for (int i = 0; i < 80; i++) {
+            PhoneMotionController.Transform stepT = mc.stepPageTransition("CHAT", false, cLeft, cTop, cW, cH, 0.016f);
+            if (stepT.hasClip()) {
+                PhoneMotionController.ClipRect cl = stepT.clip();
+                assertTrue(cl.left() >= cLeft && cl.top() >= cTop
+                                && cl.right() <= cLeft + cW && cl.bottom() <= cTop + cH,
+                        "APP_OPEN 任意帧（含弹簧过冲）裁剪框均不得越出虚拟屏幕: " + cl);
+            }
+        }
+        assertTrue(mc.activeTransition() == PhoneMotionController.TransitionKind.NONE, "APP_OPEN 结束后应回到 NONE");
+
+        // 2. 聊天底部导航栏同级切换：聊天(0) -> 联系人(1) 向右轻滑，联系人(1) -> 聊天(0) 向左轻滑，无缩放失真
+        PhoneMotionController.Transform tabRight = mc.stepPageTransition("CHAT_CONTACTS", false, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(mc.activeTransition() == PhoneMotionController.TransitionKind.TAB_SWITCH, "CHAT -> CHAT_CONTACTS 应触发 TAB_SWITCH");
+        assertTrue(tabRight.tx() > 0f && Math.abs(tabRight.ty()) < 0.01f && Math.abs(tabRight.scale() - 1f) < 0.001f,
+                "向右切换底部标签时内容应从右侧轻滑入且不缩放: " + tabRight);
+        for (int i = 0; i < 60; i++) mc.stepPageTransition("CHAT_CONTACTS", false, cLeft, cTop, cW, cH, 0.016f);
+
+        PhoneMotionController.Transform tabLeft = mc.stepPageTransition("CHAT", false, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(mc.activeTransition() == PhoneMotionController.TransitionKind.TAB_SWITCH, "CHAT_CONTACTS -> CHAT 应触发 TAB_SWITCH");
+        assertTrue(tabLeft.tx() < 0f && Math.abs(tabLeft.scale() - 1f) < 0.001f,
+                "向左切换底部标签时内容应从左侧轻滑入且不缩放: " + tabLeft);
+        for (int i = 0; i < 60; i++) mc.stepPageTransition("CHAT", false, cLeft, cTop, cW, cH, 0.016f);
+
+        // 3. 应用内子页压栈/出栈方向区分：CHAT -> CHAT_CONVERSATION 右进，返回 CHAT 左退
+        PhoneMotionController.Transform pushT = mc.stepPageTransition("CHAT_CONVERSATION", false, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(mc.activeTransition() == PhoneMotionController.TransitionKind.SUB_PAGE_PUSH && pushT.tx() > 0f,
+                "进入深层子页应触发 SUB_PAGE_PUSH 并从右侧滑入");
+        for (int i = 0; i < 60; i++) mc.stepPageTransition("CHAT_CONVERSATION", false, cLeft, cTop, cW, cH, 0.016f);
+
+        PhoneMotionController.Transform popT = mc.stepPageTransition("CHAT", false, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(mc.activeTransition() == PhoneMotionController.TransitionKind.SUB_PAGE_POP && popT.tx() < 0f,
+                "从深层子页返回上级应触发 SUB_PAGE_POP 并从左侧滑入");
+        for (int i = 0; i < 60; i++) mc.stepPageTransition("CHAT", false, cLeft, cTop, cW, cH, 0.016f);
+
+        // 4. 在应用内任意位置点击（如底部 Home 键）不应破坏已锁定的桌面图标缩回原点
+        PhoneMotionController.setPointerDown(true, 70, 195);
+        PhoneMotionController.setPointerDown(false, 70, 195);
+        assertTrue(mc.beginAppClose(cLeft, cTop, cW, cH), "退出应用应成功启动 APP_CLOSE 缩回动效");
+        assertTrue(mc.isClosingApp(), "启动缩回后 isClosingApp 应为 true");
+        PhoneMotionController.Transform closeEarly = mc.stepAppClose(cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(closeEarly.kind() == PhoneMotionController.TransitionKind.APP_CLOSE && closeEarly.needsDesktopBackdrop(),
+                "APP_CLOSE 应启用底层桌面景深并缩回前景窗口");
+        assertTrue(closeEarly.scale() > 0.85f && closeEarly.scale() < 1.0f,
+                "APP_CLOSE 首帧应从接近全屏平滑起缩，实际 " + closeEarly.scale());
+        float prevScale = closeEarly.scale();
+        PhoneMotionController.Transform closeLate = closeEarly;
+        int closeFrames = 1;
+        while (mc.isClosingApp() && closeFrames < 40) {
+            PhoneMotionController.Transform stepT = mc.stepAppClose(cLeft, cTop, cW, cH, 0.016f);
+            closeFrames++;
+            if (mc.isClosingApp()) {
+                assertTrue(stepT.scale() <= prevScale + 0.001f, "APP_CLOSE 应单调缩回图标，无反弹出戏");
+                assertTrue(stepT.tx() > 0f && stepT.ty() > 0f, "退出右下角图标的应用应朝右下方图标位置收拢");
+                PhoneMotionController.ClipRect cl = stepT.clip();
+                assertTrue(cl != null && cl.left() >= cLeft && cl.top() >= cTop
+                                && cl.right() <= cLeft + cW && cl.bottom() <= cTop + cH,
+                        "APP_CLOSE 任意帧裁剪框均不得越出虚拟屏幕: " + cl);
+                prevScale = stepT.scale();
+                closeLate = stepT;
+            }
+        }
+        assertTrue(!mc.isClosingApp(), "APP_CLOSE 应在 ~0.25s（<40 帧）内干净完成，实际帧数 " + closeFrames);
+        assertTrue(closeLate.scale() < 0.35f, "APP_CLOSE 末帧应缩至接近桌面图标尺寸，实际 " + closeLate.scale());
+
+        // 5. 从左上角文件夹打开内部 App，退出时应缩回左上角桌面文件夹图标
+        PhoneMotionController.recordLaunchOriginRect(14, 24, 22, true);
+        PhoneMotionController.Transform folderT = mc.stepPageTransition("MAIN", true, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(mc.activeTransition() == PhoneMotionController.TransitionKind.FOLDER_OPEN, "展开文件夹应触发 FOLDER_OPEN");
+        assertTrue(folderT.hasClip() && folderT.scale() < 0.6f, "FOLDER_OPEN 应从文件夹位置放大并裁剪在屏幕内");
+        for (int i = 0; i < 60; i++) mc.stepPageTransition("MAIN", true, cLeft, cTop, cW, cH, 0.016f);
+
+        PhoneMotionController.recordLaunchOriginRect(92, 130, 22, false);
+        PhoneMotionController.Transform fromFolderOpen = mc.stepPageTransition("SETTINGS", false, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(fromFolderOpen.tx() > 0f && fromFolderOpen.ty() > 0f, "从文件夹右下瓷砖启动应从该瓷砖展开");
+        for (int i = 0; i < 80; i++) mc.stepPageTransition("SETTINGS", false, cLeft, cTop, cW, cH, 0.016f);
+
+        assertTrue(mc.beginAppClose(cLeft, cTop, cW, cH), "从文件夹内打开的应用退出也应启动 APP_CLOSE");
+        PhoneMotionController.Transform fromFolderClose = mc.stepAppClose(cLeft, cTop, cW, cH, 0.06f);
+        assertTrue(fromFolderClose.tx() < 0f && fromFolderClose.ty() < 0f,
+                "从左上角文件夹内启动的应用，退出回已关闭的桌面时应缩回左上角桌面文件夹图标: " + fromFolderClose);
+        mc.finishAppClose();
+
+        PhoneMotionController.beginIconFrame();
+        float hovScale = 1f;
+        for (int i = 0; i < 15; i++) hovScale = PhoneMotionController.updateIconScale("test:app", true, false);
+        assertTrue(hovScale > 1.03f, "悬停图标应弹性放大，实际 " + hovScale);
+        float pressScale = 1f;
+        for (int i = 0; i < 15; i++) pressScale = PhoneMotionController.updateIconScale("test:app", true, true);
+        assertTrue(pressScale < 0.95f, "按下图标应弹性缩小，实际 " + pressScale);
+        PhoneMotionController.clearPointerState();
     }
 
     private static void testLayoutsAndScroll() {

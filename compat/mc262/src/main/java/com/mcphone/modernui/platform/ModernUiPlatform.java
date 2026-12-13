@@ -70,6 +70,42 @@ public final class ModernUiPlatform {
         return nativeButton;
     }
 
+    public static void pushTransform(PhoneGraphics g, float tx, float ty,
+                                     float pivotX, float pivotY, float scaleX, float scaleY) {
+        if (g == null) return;
+        var pose = g.pose();
+        pose.pushPose();
+        if (tx != 0f || ty != 0f) {
+            pose.translate(tx, ty, 0f);
+        }
+        if (scaleX != 1f || scaleY != 1f) {
+            pose.translate(pivotX, pivotY, 0f);
+            pose.scale(scaleX, scaleY, 1f);
+            pose.translate(-pivotX, -pivotY, 0f);
+        }
+    }
+
+    public static void popTransform(PhoneGraphics g) {
+        if (g == null) return;
+        g.pose().popPose();
+    }
+
+    public static void withTransform(PhoneGraphics g, float tx, float ty,
+                                     float pivotX, float pivotY, float scaleX, float scaleY, Runnable body) {
+        if (body == null) return;
+        if (g == null || (Math.abs(tx) < 0.01f && Math.abs(ty) < 0.01f
+                && Math.abs(scaleX - 1f) < 0.001f && Math.abs(scaleY - 1f) < 0.001f)) {
+            body.run();
+            return;
+        }
+        pushTransform(g, tx, ty, pivotX, pivotY, scaleX, scaleY);
+        try {
+            body.run();
+        } finally {
+            popTransform(g);
+        }
+    }
+
     private static final class TextureRegistrar {
         static void register(Minecraft mc, Identifier id, NativeImage image) {
             mc.getTextureManager().register(id, new LinearDynamicTexture(id.toString(), image));

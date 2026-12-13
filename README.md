@@ -10,12 +10,14 @@
 
 ---
 
-## 多版本支持矩阵（共 12 个官方 / 社区 MC 1.20+ 目标）
+## 多版本支持矩阵（共 14 个官方 / 社区 MC 1.20+ 目标）
 
 所有目标共享同一套 `common/` 组件库、主题系统、动画引擎、国际化和非侵入宿主 Mixin，通过 `compat/<version>` 适配层与 `loaders/<loader>` 入口统一编译并通过 `ModernUiSelfTest` 自测：
 
 | Minecraft | 加载器 | Java | 兼容层 | Gradle 目录 | Maven Artifact ID |
 |---|---|---|---|---|---|
+| `26.4` | NeoForge | 25 | `mc264` | `platforms/26.4-neoforge` | `mcphone-modern-ui-26.4-neoforge` |
+| `26.4` | Fabric | 25 | `mc264` | `platforms/26.4-fabric` | `mcphone-modern-ui-26.4-fabric` |
 | `26.3` | NeoForge | 25 | `mc263` | `platforms/26.3-neoforge` | `mcphone-modern-ui-26.3-neoforge` |
 | `26.3` | Fabric | 25 | `mc263` | `platforms/26.3-fabric` | `mcphone-modern-ui-26.3-fabric` |
 | `26.2` | NeoForge | 25 | `mc262` | `platforms/26.2-neoforge` | `mcphone-modern-ui-26.2-neoforge` |
@@ -38,7 +40,12 @@
 ### 1. 宿主外观增强（非侵入 `require = 0` Mixin）
 - **哑光金属中框与高清系统栏**：自定义圆角外壳、莫奈磨砂状态栏、底部手势小白条、壁纸上下柔光氛围渐变。
 - **顶部下拉快捷控制中心**：在非 HUD 模式下点击状态栏或从状态栏向下拖动即可滑出控制面板，随时调节莫奈主题、毛玻璃模糊、氛围光晕、系统/Modern UI 取色、界面实体度与圆角弧度。
-- **消息通知与桌面文件夹美化**：`PhoneToast` 悬浮莫奈圆角通知卡片（自动适配 `drawToast` 与 `draw` 双签名）与 `HomeBackdrop` 毛玻璃文件夹面板。
+- **消息通知与桌面文件夹美化**：`PhoneToast` 悬浮莫奈圆角通知卡片（自动适配 `drawToast` 与 `draw` 双签名，弹簧弹性滑入/退场）与 `HomeBackdrop` 毛玻璃文件夹面板。
+- **系统级物理弹簧动效引擎**：
+  - 桌面与文件夹图标悬停轻浮与按压回弹；
+  - 点开 App 从精确图标位置在虚拟屏幕内空间放大展开（桌面立即退场不残留），退出应用时当前显示窗口实时缩回对应桌面/文件夹图标并伴随底层桌面景深浮现；
+  - 聊天底部导航栏（`聊天 / 联系人 / 发现 / 我`）同级切换时底栏原地锚定不动，上方内容按左右方位轻滑；应用内子页区分右进压栈与左退出栈；
+  - 支持在「现代化UI → 外观设置」中切换四档动效风格（**灵动弹簧** / **柔和顺滑** / **疾速干脆** / **减弱动效**）并自动持久化。
 - **HUD 隔离保护与安全降级**：副手 HUD 与 Alt 原地交互态自动跳过全屏 GPU 模糊，所有宿主 Mixin 均标记 `require = 0`，不破坏 MCphone 升级兼容性。
 - **完整客户端国际化（i18n）**：完整对称的 `zh_cn.json` / `en_us.json` 词条，无头单测环境下自动降级。
 
@@ -47,7 +54,8 @@
 - **完整组件库**：
   - **布局容器**：`AeroColumn`、`AeroRow`、`AeroScrollView`（阻尼惯性滚动 + 严格裁剪适配 75%–300% 缩放）、`AeroTabScaffold`（支持手机底部导航栏与平板侧边导航轨 `adaptiveRail` 自动切换）、`AeroSplitPane`（主从双栏切分）、`AeroResponsiveLayout`（手机竖屏 / 平板横屏自适应容器）
   - **基础控件**：`AeroCard`、`AeroLabel`、`AeroButton`（支持窄按钮自适应内边距）、`AeroSwitch`、`AeroSlider`、`AeroProgressBar`
-  - **高频组件**：`AeroBottomNavBar`（滑动选中胶囊 + 未读角标）、`AeroSegmentedButton`、`AeroChip` / `AeroChipGroup`（流式自动换行，单选/多选）、`AeroFab`（方圆/胶囊扩展悬浮按钮）、`AeroListTile`、`AeroDropdown`（弹出底部抽屉单选）、`AeroImage`（贴图 / `ItemStack` 物品图标 / 圆形首字母头像）
+  - **高频组件**：`AeroBottomNavBar`（滑动选中胶囊 + 未读角标）、`AeroSegmentedButton`、`AeroChip` / `AeroChipGroup`（流式自动换行，单选/多选）、`AeroFab`（方圆/胶囊扩展悬浮按钮，按压回弹 + 水波纹）、`AeroListTile`（按压反馈 + 水波纹）、`AeroDropdown`（弹出底部抽屉单选）、`AeroImage`（贴图 / `ItemStack` 物品图标 / 圆形首字母头像）、`AeroShimmer`（流光骨架屏加载占位）
+  - **动效物理 API**：`SpringValue`（二阶阻尼弹簧引擎）、`MotionProfile`（四档全局动效预设）、`RippleEffect`（点击扩散水波纹）、`MotionEasing`（Material 3 Emphasized 缓动曲线）、`SmoothValue`（自动响应减弱动效）、`AeroGraphics#withTransform`（跨版本 2D 位移/缩放矩阵封装）
   - **文本输入**：`AeroTextField`（光标定位、双击全选、Shift 选区、Ctrl+A/C/X/V 剪贴板、密码掩码、一键清空）、`AeroTextArea`（多行编辑、自动折行、Enter 换行、滚轮滚动、字数统计）
   - **模态覆层**：`AeroDialog`（确认弹窗）、`AeroBottomSheet`（可向下拖动把手关闭的底部抽屉）、`ModernOverlay`（自定义覆层接口）
 - **跨版本输入、MC 26.3 SDL3 与 IMBlocker 完整兼容**：
@@ -65,11 +73,11 @@
 ```text
 mcphone-modern-ui/
 ├── common/                 # 跨版本共享的 API、组件、主题、i18n、Mixin 与无头自测
-├── compat/                 # MC 版本渲染/输入/贴图适配层 (mc263/mc262/mc261/mc12111/mc1211/mc1201)
+├── compat/                 # MC 版本渲染/输入/贴图适配层 (mc264/mc263/mc262/mc261/mc12111/mc1211/mc1201)
 ├── loaders/                # 加载器客户端入口 (neoforge/fabric/forge)
 ├── gradle/                 # 共享构建脚本与模组元数据模板
-├── platforms/              # 12 个独立目标构建工程（本地 MCphone jar 放入各自 libs/）
-├── targets.json            # 12 个目标的版本与编译配置清单
+├── platforms/              # 14 个独立目标构建工程（本地 MCphone jar 放入各自 libs/）
+├── targets.json            # 14 个目标的版本与编译配置清单
 └── build-all.ps1           # Windows 一键全版本构建、自测并收集产物到 dist/
 ```
 
@@ -252,13 +260,13 @@ ModernAppIconRegistry.register("myaddon:live_clock",
 |---|---|
 | `com.mcphone.modernui.api.page` | `ModernPhonePage`、`ModernSubPage` |
 | `com.mcphone.modernui.api.widget` | `ModernWidget`、`AbstractModernWidget`、`AeroColumn`、`AeroRow`、`AeroScrollView`、`AeroTabScaffold`、`AeroSplitPane`、`AeroResponsiveLayout` |
-| `com.mcphone.modernui.api.component` | `AeroCard`、`AeroLabel`、`AeroButton`、`AeroSwitch`、`AeroSlider`、`AeroProgressBar`、`AeroTextField`、`AeroTextArea`、`AeroBottomNavBar`、`AeroSegmentedButton`、`AeroChip`、`AeroChipGroup`、`AeroFab`、`AeroListTile`、`AeroDropdown`、`AeroImage` |
+| `com.mcphone.modernui.api.component` | `AeroCard`、`AeroLabel`、`AeroButton`、`AeroSwitch`、`AeroSlider`、`AeroProgressBar`、`AeroTextField`、`AeroTextArea`、`AeroBottomNavBar`、`AeroSegmentedButton`、`AeroChip`、`AeroChipGroup`、`AeroFab`、`AeroListTile`、`AeroDropdown`、`AeroImage`、`AeroShimmer` |
 | `com.mcphone.modernui.api.overlay` | `ModernOverlay`、`AeroDialog`、`AeroBottomSheet` |
 | `com.mcphone.modernui.api.input` | `ModernKeyCodes`、`ModernTextInputBridge` |
 | `com.mcphone.modernui.api.i18n` | `ModernI18n`（客户端多语言翻译与无头降级辅助） |
 | `com.mcphone.modernui.api.theme` | `ModernUiTheme`、`AeroPalette`、`VisualStyle`、`ModernIconStyle`、`ModernUiThemeRegistry`、`ModernUiThemeProvider` |
 | `com.mcphone.modernui.api.render` | `AeroGraphics`、`GlassBackdropRenderer`、`ModernUiIcon`、`ModernAppIconSpec`、`ModernAppIconRegistry`、`ModernAppIconProvider` |
-| `com.mcphone.modernui.api.motion` | `SmoothValue` |
+| `com.mcphone.modernui.api.motion` | `SpringValue`、`MotionProfile`、`RippleEffect`、`MotionEasing`、`SmoothValue` |
 | `com.mcphone.modernui.api.config` | `ModernUiHostConfig`、`ModernUiConfigStore` |
 | `com.mcphone.modernui.api.compat` | `SystemAccentBridge`、`ModernUiExternalBridge`、`ImBlockerBridge` |
 
@@ -280,5 +288,5 @@ ModernAppIconRegistry.register("myaddon:live_clock",
 
 ## GitHub Actions 自动构建与发版
 
-- **持续集成（[`.github/workflows/build.yml`](.github/workflows/build.yml)）**：每次推送或 PR 到 `main` 时自动校验 `targets.json` 与版本脚本，并行构建并运行全部 12 个目标的 `ModernUiSelfTest` 自测，自动从 `november521/mcphone` / `Beijingdragon233/mcphone_fabric` 的最新 Release（或上游源码回退）获取对应 MCphone 前置包。
-- **一键发版（[`.github/workflows/release.yml`](.github/workflows/release.yml)）**：在 GitHub Actions 页面手动触发 `Release`，可选 `current` / `patch` / `minor` / `major` / `promote` / `custom` 与渠道 `release` / `beta` / `alpha`（支持 `dry_run` 试跑），并行编译打包全部 12 个目标并自动打 Tag、创建 GitHub Release；若配置了 `MODRINTH_ID` / `MODRINTH_TOKEN` 或 `CURSEFORGE_ID` / `CURSEFORGE_TOKEN`，还会自动同步发布到对应平台。
+- **持续集成（[`.github/workflows/build.yml`](.github/workflows/build.yml)）**：每次推送或 PR 到 `main` 时自动校验 `targets.json` 与版本脚本，并行构建并运行全部 14 个目标的 `ModernUiSelfTest` 自测，自动从 `november521/mcphone` / `Beijingdragon233/mcphone_fabric` 的最新 Release（或上游源码回退）获取对应 MCphone 前置包。
+- **一键发版（[`.github/workflows/release.yml`](.github/workflows/release.yml)）**：在 GitHub Actions 页面手动触发 `Release`，可选 `current` / `patch` / `minor` / `major` / `promote` / `custom` 与渠道 `release` / `beta` / `alpha`（支持 `dry_run` 试跑），并行编译打包全部 14 个目标并自动打 Tag、创建 GitHub Release；若配置了 `MODRINTH_ID` / `MODRINTH_TOKEN` 或 `CURSEFORGE_ID` / `CURSEFORGE_TOKEN`，还会自动同步发布到对应平台。

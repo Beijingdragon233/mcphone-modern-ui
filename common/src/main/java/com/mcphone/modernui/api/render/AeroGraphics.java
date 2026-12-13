@@ -49,6 +49,17 @@ public final class AeroGraphics {
         canvas.clipped(x, y, w, h, body);
     }
 
+    /** 以 {@code (pivotX, pivotY)} 为锚点施加 2D 平移与缩放变换（1.20.1 – 26.4 全版本统一）。 */
+    public void withTransform(float tx, float ty, float pivotX, float pivotY, float scale, Runnable body) {
+        ModernUiPlatform.withTransform(raw(), tx, ty, pivotX, pivotY, scale, scale, body);
+    }
+
+    /** 以 {@code (pivotX, pivotY)} 为锚点施加 2D 非等比平移与缩放变换。 */
+    public void withTransform(float tx, float ty, float pivotX, float pivotY,
+                              float scaleX, float scaleY, Runnable body) {
+        ModernUiPlatform.withTransform(raw(), tx, ty, pivotX, pivotY, scaleX, scaleY, body);
+    }
+
     /** 绘制整页底幕（开启 26.3 背景模糊时自动进入通透磨砂态，关闭时呈纯净莫奈实体色阶）。 */
     public void drawAeroBackdrop(int x, int y, int w, int h) {
         AeroPalette p = palette();

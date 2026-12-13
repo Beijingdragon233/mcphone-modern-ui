@@ -13,12 +13,14 @@ import com.mcphone.modernui.api.component.AeroImage;
 import com.mcphone.modernui.api.component.AeroLabel;
 import com.mcphone.modernui.api.component.AeroListTile;
 import com.mcphone.modernui.api.component.AeroSegmentedButton;
+import com.mcphone.modernui.api.component.AeroShimmer;
 import com.mcphone.modernui.api.component.AeroSlider;
 import com.mcphone.modernui.api.component.AeroSwitch;
 import com.mcphone.modernui.api.component.AeroTextArea;
 import com.mcphone.modernui.api.component.AeroTextField;
 import com.mcphone.modernui.api.config.ModernUiHostConfig;
 import com.mcphone.modernui.api.i18n.ModernI18n;
+import com.mcphone.modernui.api.motion.MotionProfile;
 import com.mcphone.modernui.api.motion.SmoothValue;
 import com.mcphone.modernui.api.overlay.AeroBottomSheet;
 import com.mcphone.modernui.api.overlay.AeroDialog;
@@ -198,6 +200,24 @@ public final class ModernUiShowcasePage extends ModernPhonePage {
                 })
                 .chevron(true)
                 .onClick(() -> push(buildPerAppIconPage())));
+
+        MotionProfile[] motionProfiles = MotionProfile.values();
+        List<String> motionLabels = List.of(
+                MotionProfile.EXPRESSIVE.displayName(),
+                MotionProfile.GENTLE.displayName(),
+                MotionProfile.SNAPPY.displayName(),
+                MotionProfile.REDUCED.displayName()
+        );
+        controlsCard.add(new AeroDropdown(
+                tr("mcphonemodernui.showcase.controls.motion_profile", "系统动效手感"),
+                motionLabels,
+                ModernUiHostConfig.getMotionProfile().ordinal()
+        ).host(this).onSelected((idx, label) -> {
+            if (idx >= 0 && idx < motionProfiles.length) {
+                ModernUiHostConfig.setMotionProfile(motionProfiles[idx]);
+                showToast(tr("mcphonemodernui.showcase.controls.motion_profile_changed", "动效手感: %s", label));
+            }
+        }));
 
         // 4. 输入框防误触测试卡片
         AeroCard inputCard = rootList.add(new AeroCard());
@@ -457,18 +477,26 @@ public final class ModernUiShowcasePage extends ModernPhonePage {
         overlayBtns.add(new AeroButton(tr("mcphonemodernui.lab.overlay.sheet_btn", "底部抽屉"), this::openQuickActionSheet));
 
         AeroCard pickerCard = modalTab.add(new AeroCard());
-        pickerCard.add(new AeroLabel(tr("mcphonemodernui.lab.picker.title", "下拉选择器与头像/物品"))
+        pickerCard.add(new AeroLabel(tr("mcphonemodernui.lab.picker.title", "下拉选择器与微光骨架屏"))
                 .style(AeroLabel.Style.TITLE));
+        MotionProfile[] labProfiles = MotionProfile.values();
         pickerCard.add(new AeroDropdown(
                 tr("mcphonemodernui.lab.picker.motion_label", "动效档位"),
                 List.of(
-                        tr("mcphonemodernui.lab.picker.opt_smooth", "灵动流畅"),
-                        tr("mcphonemodernui.lab.picker.opt_gentle", "节能柔和"),
-                        tr("mcphonemodernui.lab.picker.opt_snappy", "极速直达")
+                        MotionProfile.EXPRESSIVE.displayName(),
+                        MotionProfile.GENTLE.displayName(),
+                        MotionProfile.SNAPPY.displayName(),
+                        MotionProfile.REDUCED.displayName()
                 ),
-                0)
+                ModernUiHostConfig.getMotionProfile().ordinal())
                 .host(this)
-                .onSelected((idx, val) -> showToast(tr("mcphonemodernui.lab.picker.selected", "已选择: %s", val))));
+                .onSelected((idx, val) -> {
+                    if (idx >= 0 && idx < labProfiles.length) {
+                        ModernUiHostConfig.setMotionProfile(labProfiles[idx]);
+                    }
+                    showToast(tr("mcphonemodernui.lab.picker.selected", "已选择: %s", val));
+                }));
+        pickerCard.add(new AeroShimmer(3).lineHeight(7).lineGap(4));
 
         AeroRow mediaRow = pickerCard.add(new AeroRow().gap(6));
         mediaRow.add(AeroImage.ofAvatar("M3", 0xFF4C8DFF).size(24)

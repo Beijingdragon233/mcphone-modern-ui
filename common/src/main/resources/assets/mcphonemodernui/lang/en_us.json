@@ -26,6 +26,10 @@
   "mcphonemodernui.icon_style.colorful_modern": "Colorful Modern",
   "mcphonemodernui.icon_style.glass_aero": "Liquid Glass",
   "mcphonemodernui.icon_style.vanilla": "Vanilla Icons",
+  "mcphonemodernui.motion_profile.expressive": "Expressive Spring",
+  "mcphonemodernui.motion_profile.gentle": "Gentle Smooth",
+  "mcphonemodernui.motion_profile.snappy": "Snappy Fast",
+  "mcphonemodernui.motion_profile.reduced": "Reduced Motion",
 
   "mcphonemodernui.quick.tile.theme": "Theme",
   "mcphonemodernui.quick.tile.blur": "Blur",
@@ -81,6 +85,8 @@
   "mcphonemodernui.showcase.controls.per_app_icons": "Per-App Original Icons",
   "mcphonemodernui.showcase.controls.per_app_icons_none": "All apps follow global icon style",
   "mcphonemodernui.showcase.controls.per_app_icons_count": "%s app(s) keeping original icon",
+  "mcphonemodernui.showcase.controls.motion_profile": "System Motion Profile",
+  "mcphonemodernui.showcase.controls.motion_profile_changed": "Motion profile: %s",
 
   "mcphonemodernui.per_app_icons.title": "Per-App Original Icons",
   "mcphonemodernui.per_app_icons.summary": "Global: %s · Original: %s",

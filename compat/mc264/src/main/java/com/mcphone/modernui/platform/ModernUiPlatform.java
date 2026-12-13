@@ -100,6 +100,42 @@ public final class ModernUiPlatform {
         return PhoneScreenBase.pageButton(nativeButton);
     }
 
+    public static void pushTransform(GuiGraphicsExtractor g, float tx, float ty,
+                                     float pivotX, float pivotY, float scaleX, float scaleY) {
+        if (g == null) return;
+        Matrix3x2fStack pose = g.pose();
+        pose.pushMatrix();
+        if (tx != 0f || ty != 0f) {
+            pose.translate(tx, ty);
+        }
+        if (scaleX != 1f || scaleY != 1f) {
+            pose.translate(pivotX, pivotY);
+            pose.scale(scaleX, scaleY);
+            pose.translate(-pivotX, -pivotY);
+        }
+    }
+
+    public static void popTransform(GuiGraphicsExtractor g) {
+        if (g == null) return;
+        g.pose().popMatrix();
+    }
+
+    public static void withTransform(GuiGraphicsExtractor g, float tx, float ty,
+                                     float pivotX, float pivotY, float scaleX, float scaleY, Runnable body) {
+        if (body == null) return;
+        if (g == null || (Math.abs(tx) < 0.01f && Math.abs(ty) < 0.01f
+                && Math.abs(scaleX - 1f) < 0.001f && Math.abs(scaleY - 1f) < 0.001f)) {
+            body.run();
+            return;
+        }
+        pushTransform(g, tx, ty, pivotX, pivotY, scaleX, scaleY);
+        try {
+            body.run();
+        } finally {
+            popTransform(g);
+        }
+    }
+
     private static final class TextureRegistrar {
         private static final Map<Identifier, TextureResources> REGISTERED = new ConcurrentHashMap<>();
 

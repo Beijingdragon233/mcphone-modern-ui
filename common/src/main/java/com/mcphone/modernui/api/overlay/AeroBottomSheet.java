@@ -3,7 +3,7 @@ package com.mcphone.modernui.api.overlay;
 import com.mcphone.modernui.api.component.AeroButton;
 import com.mcphone.modernui.api.component.AeroLabel;
 import com.mcphone.modernui.api.input.ModernKeyCodes;
-import com.mcphone.modernui.api.motion.SmoothValue;
+import com.mcphone.modernui.api.motion.SpringValue;
 import com.mcphone.modernui.api.render.AeroGraphics;
 import com.mcphone.modernui.api.theme.AeroPalette;
 import com.mcphone.modernui.api.widget.AeroColumn;
@@ -30,7 +30,7 @@ public class AeroBottomSheet implements ModernOverlay {
     private boolean dismissible = true;
     private Runnable onDismiss;
 
-    private final SmoothValue openProgress = new SmoothValue(0f, 15f);
+    private final SpringValue openProgress = SpringValue.spatial(0f);
     private boolean dismissing;
     private boolean finished;
     private boolean built;
@@ -129,7 +129,7 @@ public class AeroBottomSheet implements ModernOverlay {
     }
 
     private int currentTopY() {
-        float p = Math.max(0f, Math.min(1f, openProgress.value()));
+        float p = Math.max(0f, Math.min(1.06f, openProgress.value()));
         int slideY = Math.round((1f - p) * (sheetH + 10));
         return sheetY + slideY + Math.round(Math.max(0f, dragOffsetY));
     }
