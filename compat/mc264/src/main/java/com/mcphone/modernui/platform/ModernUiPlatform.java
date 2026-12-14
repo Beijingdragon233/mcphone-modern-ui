@@ -58,6 +58,16 @@ public final class ModernUiPlatform {
         TextureRegistrar.register(mc, id, image);
     }
 
+    /**
+     * 释放动态注册的线性纹理。26.4 的 TextureManager.release 只解除注册，
+     * ExternalTextureProvider.releaseTexture 是空实现，不会关闭底层 GpuTexture/GpuTextureView；
+     * 因此必须同时从注册表移除并显式关闭 ExternalTextureProvider 所持有的 TextureResources。
+     */
+    public static void releaseTexture(Minecraft mc, Identifier id) {
+        if (mc == null || id == null) return;
+        TextureRegistrar.release(mc, id);
+    }
+
     public static Screen currentScreen(Minecraft mc) {
         return (mc == null || mc.gui == null) ? null : mc.gui.screen();
     }
@@ -152,6 +162,14 @@ public final class ModernUiPlatform {
             TextureResources previous = REGISTERED.put(id, resources);
             if (previous != null) {
                 previous.close();
+            }
+        }
+
+        static void release(Minecraft mc, Identifier id) {
+            TextureResources retired = REGISTERED.remove(id);
+            mc.getTextureManager().release(id);
+            if (retired != null) {
+                retired.close();
             }
         }
     }

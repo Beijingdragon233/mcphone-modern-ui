@@ -53,6 +53,12 @@ public final class ModernUiPlatform {
         TextureRegistrar.register(mc, id, image);
     }
 
+    /** 释放动态注册的线性纹理；DynamicTexture 由 TextureManager.release 负责关闭。 */
+    public static void releaseTexture(Minecraft mc, Identifier id) {
+        if (mc == null || id == null) return;
+        mc.getTextureManager().release(id);
+    }
+
     public static Screen currentScreen(Minecraft mc) {
         return (mc == null || mc.gui == null) ? null : mc.gui.screen();
     }
