@@ -93,7 +93,7 @@ mcphone-modern-ui/
 cd platforms\26.3-neoforge
 .\gradlew.bat check build publishToMavenLocal
 
-# 或一键构建全部 12 个目标（自动选择 JDK 17 / 21 / 25）
+# 或一键构建全部 14 个目标（自动选择 JDK 17 / 21 / 25）
 .\build-all.ps1 -PublishMavenLocal
 ```
 
@@ -106,8 +106,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly "com.mcphone.modernui:mcphone-modern-ui-<target>:0.1.0"
-    localRuntime "com.mcphone.modernui:mcphone-modern-ui-<target>:0.1.0"
+    compileOnly "com.mcphone.modernui:mcphone-modern-ui-<target>:0.3.0"
+    localRuntime "com.mcphone.modernui:mcphone-modern-ui-<target>:0.3.0"
 }
 ```
 
@@ -118,14 +118,14 @@ dependencies {
 [[dependencies.${mod_id}]]
 modId = "mcphonemodernui"
 type = "required"
-versionRange = "[0.1.0,)"
+versionRange = "[0.3.0,)"
 ordering = "AFTER"
 side = "CLIENT"
 ```
 - **Fabric** (`fabric.mod.json`)：
 ```json
 "depends": {
-  "mcphonemodernui": ">=0.1.0"
+  "mcphonemodernui": ">=0.3.0"
 }
 ```
 
