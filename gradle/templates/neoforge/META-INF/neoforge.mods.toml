@@ -8,7 +8,7 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 displayURL="https://github.com/Beijingdragon233/mcphone-modern-ui"
-logoFile="logo.png"
+${logo_key}="logo.png"
 authors="${mod_authors}"
 description='''
 MCphone 现代化UI 前置组件库（Material 3 Expressive 高清 SDF 渲染 + Modern UI 软联动）。

@@ -63,6 +63,7 @@ def generateModMetadata = tasks.register('generateModMetadata', ProcessResources
             mod_version            : mod_version,
             mod_authors            : mod_authors,
             mcphone_min_version    : mcphone_min_version,
+            logo_key               : (minecraft_version == '26.4.1' ? 'iconFile' : 'logoFile'),
     ]
     inputs.properties replaceProperties
     expand replaceProperties
