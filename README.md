@@ -16,8 +16,8 @@
 
 | Minecraft | 加载器 | Java | 兼容层 | Gradle 目录 | Maven Artifact ID |
 |---|---|---|---|---|---|
-| `26.4` | NeoForge | 25 | `mc264` | `platforms/26.4-neoforge` | `mcphone-modern-ui-26.4-neoforge` |
-| `26.4` | Fabric | 25 | `mc264` | `platforms/26.4-fabric` | `mcphone-modern-ui-26.4-fabric` |
+| `26.4.1` | NeoForge | 25 | `mc264` | `platforms/26.4-neoforge` | `mcphone-modern-ui-26.4.1-neoforge` |
+| `26.4.1` | Fabric | 25 | `mc264` | `platforms/26.4-fabric` | `mcphone-modern-ui-26.4.1-fabric` |
 | `26.3` | NeoForge | 25 | `mc263` | `platforms/26.3-neoforge` | `mcphone-modern-ui-26.3-neoforge` |
 | `26.3` | Fabric | 25 | `mc263` | `platforms/26.3-fabric` | `mcphone-modern-ui-26.3-fabric` |
 | `26.2` | NeoForge | 25 | `mc262` | `platforms/26.2-neoforge` | `mcphone-modern-ui-26.2-neoforge` |

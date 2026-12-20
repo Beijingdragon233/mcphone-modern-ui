@@ -86,7 +86,7 @@ foreach ($t in $selected) {
         $env:Path = $prevPath
     }
 
-    $jar = Get-ChildItem (Join-Path $projDir 'build\libs') -Filter "mcphone-modern-ui-$($t.id)-*.jar" |
+    $jar = Get-ChildItem (Join-Path $projDir 'build\libs') -Filter "mcphone-modern-ui-$($t.minecraft)-$($t.loader)-*.jar" |
             Where-Object { $_.Name -notmatch '-(sources|dev|slim)\.jar$' } |
             Sort-Object LastWriteTime -Descending |
             Select-Object -First 1

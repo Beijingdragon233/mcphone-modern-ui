@@ -176,6 +176,8 @@ jobs:
         run: |
           set -euo pipefail
           T="${{ matrix.t.id }}"
+          MC="${{ matrix.t.minecraft }}"
+          LOADER="${{ matrix.t.loader }}"
           GRADLE_JAVA="${{ matrix.t.gradle_java }}"
 
           eval "BUILD_JAVA_HOME=\${JAVA_HOME_${GRADLE_JAVA}_X64:-}"
@@ -196,7 +198,7 @@ jobs:
               ${FROM_ENV:+"-Porg.gradle.java.installations.fromEnv=${FROM_ENV}"}
           )
 
-          JAR="platforms/${T}/build/libs/mcphone-modern-ui-${T}-${NEW}.jar"
+          JAR="platforms/${T}/build/libs/mcphone-modern-ui-${MC}-${LOADER}-${NEW}.jar"
           if [ ! -f "$JAR" ]; then
             echo "::error::Expected jar not found: ${JAR}"
             ls -la "platforms/${T}/build/libs" || true
@@ -237,15 +239,14 @@ jobs:
           NEW: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          TARGETS=$(jq -r '.targets[].id' targets.json)
           MISSING=0
-          for T in $TARGETS; do
-            JAR="dist/mcphone-modern-ui-${T}-${NEW}.jar"
+          while IFS=$'\t' read -r T MC LOADER; do
+            JAR="dist/mcphone-modern-ui-${MC}-${LOADER}-${NEW}.jar"
             if [ ! -f "$JAR" ]; then
-              echo "::error::Missing expected release artifact: ${JAR}"
+              echo "::error::Missing expected release artifact: ${JAR} (target ${T})"
               MISSING=1
             fi
-          done
+          done < <(jq -r '.targets[] | "\(.id)\t\(.minecraft)\t\(.loader)"' targets.json)
           [ "$MISSING" = "0" ] || exit 1
           ls -lh dist/
 
@@ -378,9 +379,11 @@ jobs:
           NEW: ${{ needs.prepare.outputs.version }}
           TAG: ${{ needs.prepare.outputs.tag }}
           T: ${{ matrix.t.id }}
+          MC: ${{ matrix.t.minecraft }}
+          LOADER: ${{ matrix.t.loader }}
         run: |
           set -euo pipefail
-          JAR="dist/mcphone-modern-ui-${T}-${NEW}.jar"
+          JAR="dist/mcphone-modern-ui-${MC}-${LOADER}-${NEW}.jar"
           [ -f "$JAR" ] || { echo "::error::Missing ${JAR}"; exit 1; }
           echo "jar=${JAR}" >> "$GITHUB_OUTPUT"
 

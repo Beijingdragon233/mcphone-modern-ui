@@ -128,6 +128,8 @@ jobs:
         run: |
           set -euo pipefail
           T="${{ matrix.t.id }}"
+          MC="${{ matrix.t.minecraft }}"
+          LOADER="${{ matrix.t.loader }}"
           GRADLE_JAVA="${{ matrix.t.gradle_java }}"
           VERSION=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')
 
@@ -149,7 +151,7 @@ jobs:
               ${FROM_ENV:+"-Porg.gradle.java.installations.fromEnv=${FROM_ENV}"}
           )
 
-          JAR="platforms/${T}/build/libs/mcphone-modern-ui-${T}-${VERSION}.jar"
+          JAR="platforms/${T}/build/libs/mcphone-modern-ui-${MC}-${LOADER}-${VERSION}.jar"
           if [ ! -f "$JAR" ]; then
             echo "::error::Expected jar not found: ${JAR}"
             ls -la "platforms/${T}/build/libs" || true

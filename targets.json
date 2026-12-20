@@ -5,7 +5,7 @@
   "targets": [
     {
       "id": "26.4-neoforge",
-      "minecraft": "26.4",
+      "minecraft": "26.4.1",
       "loader": "neoforge",
       "java": 25,
       "compat_layer": "mc264",
@@ -15,7 +15,7 @@
     },
     {
       "id": "26.4-fabric",
-      "minecraft": "26.4",
+      "minecraft": "26.4.1",
       "loader": "fabric",
       "java": 25,
       "compat_layer": "mc264",

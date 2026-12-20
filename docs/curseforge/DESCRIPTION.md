@@ -4,7 +4,7 @@ CurseForge 后台快速填写参考（不要把这段注释贴进 Description �
 ========================================================================
 Project Name:     MCphone Modern UI
 Short Summary (EN, 114 chars):
-  Material 3 Expressive & Aero frosted-glass UI library and non-invasive chrome engine for MCphone add-ons (1.20.1–26.3).
+  Material 3 Expressive & Aero frosted-glass UI library and non-invasive chrome engine for MCphone add-ons (1.20.1–26.4.1).
 Short Summary (Bilingual, 134 chars):
   Material 3 Expressive & Aero glass UI SDK and non-invasive host chrome for MCphone | MCphone 现代化 UI 前置组件库与全局外观引擎
 Primary Category: Library / API (or Cosmetic / Utility & QoL)
@@ -63,12 +63,13 @@ Build polished, multi-version MCphone add-ons once without rewriting rendering, 
 
 ---
 
-## Supported Minecraft Versions (12 Targets)
+## Supported Minecraft Versions (14 Targets)
 
-![12 MC 1.20+ Targets](https://raw.githubusercontent.com/Beijingdragon233/mcphone-modern-ui/main/docs/curseforge/gallery-04-versions.png)
+![14 MC 1.20+ Targets](https://raw.githubusercontent.com/Beijingdragon233/mcphone-modern-ui/main/docs/curseforge/gallery-04-versions.png)
 
 | Minecraft | Loaders | Java |
 |---|---|---|
+| **26.4.1** | NeoForge, Fabric | Java 25 |
 | **26.3** | NeoForge, Fabric | Java 25 |
 | **26.2** | NeoForge, Fabric | Java 25 |
 | **26.1.2** | NeoForge, Fabric | Java 25 |
@@ -77,7 +78,7 @@ Build polished, multi-version MCphone add-ons once without rewriting rendering, 
 | **1.20.1** | Fabric, Forge | Java 17 |
 
 ### Requirements
-- **Required:** [MCphone](https://www.curseforge.com/minecraft/mc-mods/mcphone) `>= 1.12.0` (or [MCphone - More Versions](https://www.curseforge.com/minecraft/mc-mods/mcphone-more-versions) for MC `26.2` / `26.3` & `26.1.2-fabric`)
+- **Required:** [MCphone](https://www.curseforge.com/minecraft/mc-mods/mcphone) `>= 1.12.0` (or [MCphone - More Versions](https://www.curseforge.com/minecraft/mc-mods/mcphone-more-versions) for MC `26.2` / `26.3` / `26.4.1` & `26.1.2-fabric`)
 - **Required on Fabric:** Fabric API
 - **Optional:** IMBlocker (native IME focus integration), Modern UI (accent sync)
 
@@ -115,7 +116,7 @@ Build polished, multi-version MCphone add-ons once without rewriting rendering, 
 - **完整控件体系**：卡片、按钮、开关、滑块、进度条、分段按钮、流式标签组、列表项、下拉抽屉、图标/物品图组件、单行/多行文本框与跨版本键码抽象。
 
 ## 支持版本与前置要求
-- **覆盖全部 12 个 MC 1.20+ 目标**：`26.3` / `26.2` / `26.1.2`（NeoForge & Fabric，Java 25）、`1.21.11` / `1.21.1`（NeoForge & Fabric，Java 21）、`1.20.1`（Fabric & Forge，Java 17）。
+- **覆盖全部 14 个 MC 1.20+ 目标**：`26.4.1` / `26.3` / `26.2` / `26.1.2`（NeoForge & Fabric，Java 25）、`1.21.11` / `1.21.1`（NeoForge & Fabric，Java 21）、`1.20.1`（Fabric & Forge，Java 17）。
 - **必需前置**：`MCphone >= 1.12.0`（Fabric 端需安装对应版本 Fabric API）。
 - **可选联动**：`IMBlocker`、`Modern UI`。
 - **源码与开发文档**：[github.com/Beijingdragon233/mcphone-modern-ui](https://github.com/Beijingdragon233/mcphone-modern-ui)（MIT 开源协议）。
