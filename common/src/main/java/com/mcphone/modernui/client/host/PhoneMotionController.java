@@ -174,6 +174,33 @@ public final class PhoneMotionController {
     private String lastModeName;
     private boolean lastFolderOpen;
     private long lastFrameNanos;
+    private boolean hostHandlesAppTransitions;
+    private boolean hostHandlesFolderTransitions;
+
+    private static final boolean DEFAULT_HOST_APP_TRANSITIONS =
+            hasClassResource("com/november/mcphone/core/client/AppTransitionRenderer.class");
+    private static final boolean DEFAULT_HOST_FOLDER_TRANSITIONS =
+            hasClassResource("com/november/mcphone/core/client/anim/FolderTransition.class");
+
+    private static boolean hasClassResource(String resourcePath) {
+        ClassLoader loader = PhoneMotionController.class.getClassLoader();
+        return loader != null && loader.getResource(resourcePath) != null;
+    }
+
+    /** 宿主 MCphone 是否自带原生应用开合动画（如 1.13.0+ 的 AppTransitionRenderer）。 */
+    public static boolean hostHasNativeAppTransitions() {
+        return DEFAULT_HOST_APP_TRANSITIONS;
+    }
+
+    /** 宿主 MCphone 是否自带原生文件夹展开/收起动画（如 1.13.0+ 的 FolderTransition）。 */
+    public static boolean hostHasNativeFolderTransitions() {
+        return DEFAULT_HOST_FOLDER_TRANSITIONS;
+    }
+
+    /** 按当前运行环境自动同步宿主原生动画标记。 */
+    public void detectHostNativeTransitions() {
+        setHostNativeTransitions(DEFAULT_HOST_APP_TRANSITIONS, DEFAULT_HOST_FOLDER_TRANSITIONS);
+    }
 
     public static void updatePointer(double localX, double localY) {
         globalPointerX = (float) localX;
@@ -345,8 +372,18 @@ public final class PhoneMotionController {
      * 调用方（{@code PhoneScreenMixin}）在动画期间保持原页面存活，并在底下渲染真实桌面；
      * 待 {@link #stepAppClose} 返回 {@link Transform#IDENTITY} 且 {@link #isClosingApp()} 为 {@code false} 后提交真正切换至 {@code MAIN}。
      */
+    /**
+     * 声明宿主 MCphone 是否已自带原生应用/文件夹开合动效（如 MCphone 1.13.0+），
+     * 启用时避让开合与文件夹缩放，避免双重叠加，同时保留应用内标签切换与子页滑入滑出。
+     */
+    public void setHostNativeTransitions(boolean appTransitions, boolean folderTransitions) {
+        this.hostHandlesAppTransitions = appTransitions;
+        this.hostHandlesFolderTransitions = folderTransitions;
+    }
+
     public boolean beginAppClose(int contentLeft, int contentTop, int contentW, int contentH) {
-        if (!ModernUiHostConfig.isHostAeroEnabled()
+        if (this.hostHandlesAppTransitions
+                || !ModernUiHostConfig.isHostAeroEnabled()
                 || !ModernUiHostConfig.getMotionProfile().isRichEffectsEnabled()
                 || contentW <= 0 || contentH <= 0) {
             return false;
@@ -465,11 +502,20 @@ public final class PhoneMotionController {
                 boolean wasMain = "MAIN".equals(lastModeName);
                 boolean isMain = "MAIN".equals(modeName);
                 if (wasMain && !isMain) {
-                    captureActiveAppCloseOrigin(lastFolderOpen, contentLeft, contentTop, contentW, contentH);
-                    startTransition(TransitionKind.APP_OPEN, false, 1, contentLeft, contentTop, contentW, contentH);
+                    if (this.hostHandlesAppTransitions) {
+                        clearHoveredIconState();
+                        this.transitionKind = TransitionKind.NONE;
+                    } else {
+                        captureActiveAppCloseOrigin(lastFolderOpen, contentLeft, contentTop, contentW, contentH);
+                        startTransition(TransitionKind.APP_OPEN, false, 1, contentLeft, contentTop, contentW, contentH);
+                    }
                 } else if (!wasMain && isMain) {
                     hasActiveAppCloseOrigin = false;
-                    startTransition(TransitionKind.RETURN_HOME, true, 1, contentLeft, contentTop, contentW, contentH);
+                    if (this.hostHandlesAppTransitions) {
+                        this.transitionKind = TransitionKind.NONE;
+                    } else {
+                        startTransition(TransitionKind.RETURN_HOME, true, 1, contentLeft, contentTop, contentW, contentH);
+                    }
                 } else {
                     int fromTab = bottomTabIndex(lastModeName);
                     int toTab = bottomTabIndex(modeName);
@@ -486,7 +532,9 @@ public final class PhoneMotionController {
                     }
                 }
             } else if (folderChanged && "MAIN".equals(modeName)) {
-                if (folderOpen) {
+                if (this.hostHandlesFolderTransitions) {
+                    this.transitionKind = TransitionKind.NONE;
+                } else if (folderOpen) {
                     captureActiveFolderOrigin(contentLeft, contentTop, contentW, contentH);
                     startTransition(TransitionKind.FOLDER_OPEN, false, 1, contentLeft, contentTop, contentW, contentH);
                 } else {
@@ -694,12 +742,16 @@ public final class PhoneMotionController {
             this.transitionOriginSize = Float.NaN;
         }
         if (kind == TransitionKind.APP_OPEN) {
-            // 离开主屏后清空桌面图标悬停态，避免应用内任意点击误命中残留的桌面图标坐标
-            hoveredIconX = Float.NaN;
-            hoveredIconY = Float.NaN;
-            hoveredIconSize = Float.NaN;
-            hoveredIconIsDesktop = false;
+            clearHoveredIconState();
         }
+    }
+
+    private static void clearHoveredIconState() {
+        // 离开主屏后清空桌面图标悬停态，避免应用内任意点击误命中残留的桌面图标坐标
+        hoveredIconX = Float.NaN;
+        hoveredIconY = Float.NaN;
+        hoveredIconSize = Float.NaN;
+        hoveredIconIsDesktop = false;
     }
 
     private static boolean isOriginFresh(long originNanos) {

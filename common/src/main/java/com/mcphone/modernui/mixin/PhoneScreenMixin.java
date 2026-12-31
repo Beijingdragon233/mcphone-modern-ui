@@ -87,10 +87,28 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
     }
 
     @Unique
-    private final QuickControlCenter mcphonemodernui$quickCenter = new QuickControlCenter();
+    private QuickControlCenter mcphonemodernui$quickCenter;
 
     @Unique
-    private final PhoneMotionController mcphonemodernui$motion = new PhoneMotionController();
+    private PhoneMotionController mcphonemodernui$motion;
+
+    @Unique
+    private QuickControlCenter mcphonemodernui$quickCenter() {
+        if (this.mcphonemodernui$quickCenter == null) {
+            this.mcphonemodernui$quickCenter = new QuickControlCenter();
+        }
+        return this.mcphonemodernui$quickCenter;
+    }
+
+    @Unique
+    private PhoneMotionController mcphonemodernui$motion() {
+        if (this.mcphonemodernui$motion == null) {
+            PhoneMotionController ctrl = new PhoneMotionController();
+            ctrl.detectHostNativeTransitions();
+            this.mcphonemodernui$motion = ctrl;
+        }
+        return this.mcphonemodernui$motion;
+    }
 
     @Unique
     private boolean mcphonemodernui$pageTransformPushed;
@@ -123,7 +141,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
     private void mcphonemodernui$commitPendingHomeClose() {
         if (!mcphonemodernui$closingToHome) return;
         mcphonemodernui$closingToHome = false;
-        mcphonemodernui$motion.finishAppClose();
+        mcphonemodernui$motion().finishAppClose();
         if (this.mode != null && this.mode != PhoneScreen.Mode.MAIN) {
             mcphonemodernui$committingHomeClose = true;
             try {
@@ -186,7 +204,9 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
             require = 0
     )
     private void mcphonemodernui$interceptCloseToHome(PhoneScreen.Mode target, CallbackInfo ci) {
-        if (mcphonemodernui$committingHomeClose || mcphonemodernui$bypassCloseAnimDepth > 0) {
+        if (PhoneMotionController.hostHasNativeAppTransitions()
+                || mcphonemodernui$committingHomeClose
+                || mcphonemodernui$bypassCloseAnimDepth > 0) {
             return;
         }
         if (target == PhoneScreen.Mode.MAIN && this.mode != null && this.mode != PhoneScreen.Mode.MAIN) {
@@ -202,7 +222,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
                 int contentTop = this.phoneTop + statusH;
                 int contentW = this.metrics.contentWidth();
                 int contentH = Math.max(1, this.metrics.screenH() - statusH - navH);
-                if (mcphonemodernui$motion.beginAppClose(contentLeft, contentTop, contentW, contentH)) {
+                if (mcphonemodernui$motion().beginAppClose(contentLeft, contentTop, contentW, contentH)) {
                     mcphonemodernui$closingToHome = true;
                     ci.cancel();
                     return;
@@ -210,7 +230,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
             }
         } else if (target != PhoneScreen.Mode.MAIN && mcphonemodernui$closingToHome) {
             mcphonemodernui$closingToHome = false;
-            mcphonemodernui$motion.cancelAppClose();
+            mcphonemodernui$motion().cancelAppClose();
         }
     }
 
@@ -231,7 +251,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
 
         if (!mcphonemodernui$canUseQuickCenter()) {
             mcphonemodernui$commitPendingHomeClose();
-            mcphonemodernui$motion.reset();
+            mcphonemodernui$motion().reset();
             return;
         }
         PhoneMotionController.updatePointer(unscaledX(rawMouseX), unscaledY(rawMouseY));
@@ -246,11 +266,11 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
         if (mcphonemodernui$closingToHome) {
             if (this.mode == null || this.mode == PhoneScreen.Mode.MAIN) {
                 mcphonemodernui$closingToHome = false;
-                mcphonemodernui$motion.finishAppClose();
+                mcphonemodernui$motion().finishAppClose();
                 t = PhoneMotionController.Transform.IDENTITY;
             } else {
-                t = mcphonemodernui$motion.stepAppClose(contentLeft, contentTop, contentW, contentH);
-                if (!mcphonemodernui$motion.isClosingApp()) {
+                t = mcphonemodernui$motion().stepAppClose(contentLeft, contentTop, contentW, contentH);
+                if (!mcphonemodernui$motion().isClosingApp()) {
                     // 缩回动效完成：立即切换回真实主屏，紧接着的 switch (mode) 直接渲染清晰桌面
                     mcphonemodernui$commitPendingHomeClose();
                     return;
@@ -258,7 +278,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
             }
         } else {
             String modeName = this.mode == null ? null : this.mode.name();
-            t = mcphonemodernui$motion.stepPageTransition(
+            t = mcphonemodernui$motion().stepPageTransition(
                     modeName, this.inHomeFolder(),
                     contentLeft, contentTop, contentW, contentH);
         }
@@ -420,17 +440,17 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
     private void mcphonemodernui$renderQuickControlCenter(GuiGraphicsExtractor g, int rawMouseX, int rawMouseY,
                                                           float partialTick, CallbackInfo ci) {
         if (!mcphonemodernui$canUseQuickCenter()) {
-            if (mcphonemodernui$quickCenter.isActive()) {
-                mcphonemodernui$quickCenter.resetImmediate();
+            if (mcphonemodernui$quickCenter().isActive()) {
+                mcphonemodernui$quickCenter().resetImmediate();
             }
             return;
         }
-        if (!mcphonemodernui$quickCenter.isActive()) return;
+        if (!mcphonemodernui$quickCenter().isActive()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.font == null) return;
         int mx = (int) Math.round(unscaledX(rawMouseX));
         int my = (int) Math.round(unscaledY(rawMouseY));
-        mcphonemodernui$quickCenter.render(
+        mcphonemodernui$quickCenter().render(
                 g, mc.font,
                 this.phoneLeft, this.phoneTop,
                 this.metrics.screenW(), this.metrics.screenH(),
@@ -450,7 +470,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
             mcphonemodernui$commitPendingHomeClose();
         }
         if (!mcphonemodernui$canUseQuickCenter()) return;
-        mcphonemodernui$quickCenter.updateBounds(
+        mcphonemodernui$quickCenter().updateBounds(
                 this.phoneLeft, this.phoneTop, this.metrics.screenW(), this.metrics.screenH());
         double mx = unscaledX(rawX);
         double my = unscaledY(rawY);
@@ -458,7 +478,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
         if (button == 0) {
             PhoneMotionController.setPointerDown(true, mx, my);
         }
-        if (mcphonemodernui$quickCenter.mouseClicked(mx, my, button,
+        if (mcphonemodernui$quickCenter().mouseClicked(mx, my, button,
                 () -> this.openAddonPage(new ModernUiShowcasePage()))) {
             cir.setReturnValue(true);
         }
@@ -478,13 +498,13 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
             cir.setReturnValue(true);
             return;
         }
-        if (!mcphonemodernui$canUseQuickCenter() || !mcphonemodernui$quickCenter.isActive()) return;
-        mcphonemodernui$quickCenter.updateBounds(
+        if (!mcphonemodernui$canUseQuickCenter() || !mcphonemodernui$quickCenter().isActive()) return;
+        mcphonemodernui$quickCenter().updateBounds(
                 this.phoneLeft, this.phoneTop, this.metrics.screenW(), this.metrics.screenH());
         double mx = unscaledX(rawX);
         double my = unscaledY(rawY);
         int button = ModernUiPlatform.toPageMouseButton(nativeButton);
-        if (mcphonemodernui$quickCenter.mouseDragged(mx, my, button)) {
+        if (mcphonemodernui$quickCenter().mouseDragged(mx, my, button)) {
             cir.setReturnValue(true);
         }
     }
@@ -508,10 +528,10 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
             cir.setReturnValue(true);
             return;
         }
-        if (!mcphonemodernui$canUseQuickCenter() || !mcphonemodernui$quickCenter.isActive()) return;
-        mcphonemodernui$quickCenter.updateBounds(
+        if (!mcphonemodernui$canUseQuickCenter() || !mcphonemodernui$quickCenter().isActive()) return;
+        mcphonemodernui$quickCenter().updateBounds(
                 this.phoneLeft, this.phoneTop, this.metrics.screenW(), this.metrics.screenH());
-        if (mcphonemodernui$quickCenter.mouseReleased(mx, my, button)) {
+        if (mcphonemodernui$quickCenter().mouseReleased(mx, my, button)) {
             cir.setReturnValue(true);
         }
     }
@@ -528,7 +548,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
             mcphonemodernui$commitPendingHomeClose();
         }
         if (!mcphonemodernui$canUseQuickCenter()) return;
-        if (mcphonemodernui$quickCenter.mouseScrolled()) {
+        if (mcphonemodernui$quickCenter().mouseScrolled()) {
             cir.setReturnValue(true);
         }
     }
@@ -545,7 +565,7 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
             mcphonemodernui$commitPendingHomeClose();
         }
         if (!mcphonemodernui$canUseQuickCenter()) return;
-        if (mcphonemodernui$quickCenter.keyPressed(keyCode, scanCode)) {
+        if (mcphonemodernui$quickCenter().keyPressed(keyCode, scanCode)) {
             cir.setReturnValue(true);
         }
     }
@@ -558,8 +578,8 @@ public abstract class PhoneScreenMixin implements HudModeProbe {
     private void mcphonemodernui$onRemoved(CallbackInfo ci) {
         // 关机/被顶掉前若仍在缩回中，先提交回 MAIN 确保会话记录为主屏而非已退出的应用
         mcphonemodernui$commitPendingHomeClose();
-        mcphonemodernui$quickCenter.resetImmediate();
-        mcphonemodernui$motion.reset();
+        mcphonemodernui$quickCenter().resetImmediate();
+        mcphonemodernui$motion().reset();
         mcphonemodernui$outerScissorDepth = 0;
         PhoneMotionController.clearPointerState();
     }

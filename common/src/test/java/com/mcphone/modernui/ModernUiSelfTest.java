@@ -531,6 +531,22 @@ public final class ModernUiSelfTest {
         for (int i = 0; i < 15; i++) pressScale = PhoneMotionController.updateIconScale("test:app", true, true);
         assertTrue(pressScale < 0.95f, "按下图标应弹性缩小，实际 " + pressScale);
         PhoneMotionController.clearPointerState();
+
+        // 宿主自带原生开合动画（如 MCphone 1.13.0+）时应避让开合与文件夹缩放，但保留标签切换与子页滑入滑出
+        PhoneMotionController nativeHost = new PhoneMotionController();
+        nativeHost.setHostNativeTransitions(true, true);
+        nativeHost.stepPageTransition("MAIN", false, cLeft, cTop, cW, cH, 0.016f);
+        PhoneMotionController.Transform nativeFolder = nativeHost.stepPageTransition("MAIN", true, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(nativeFolder.isIdentity(), "宿主自带文件夹动画时应返回 IDENTITY");
+        PhoneMotionController.Transform nativeOpen = nativeHost.stepPageTransition("CHAT", false, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(nativeOpen.isIdentity(), "宿主自带应用展开动画时应返回 IDENTITY");
+        assertTrue(!nativeHost.beginAppClose(cLeft, cTop, cW, cH), "宿主自带应用退出动画时不应拦截关闭");
+        PhoneMotionController.Transform nativeTab = nativeHost.stepPageTransition("CHAT_CONTACTS", false, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(nativeHost.activeTransition() == PhoneMotionController.TransitionKind.TAB_SWITCH && !nativeTab.isIdentity(),
+                "宿主自带开合动画时仍应保留 TAB_SWITCH");
+        for (int i = 0; i < 60; i++) nativeHost.stepPageTransition("CHAT_CONTACTS", false, cLeft, cTop, cW, cH, 0.016f);
+        PhoneMotionController.Transform nativeReturn = nativeHost.stepPageTransition("MAIN", false, cLeft, cTop, cW, cH, 0.016f);
+        assertTrue(nativeReturn.isIdentity(), "宿主自带返回桌面动画时应返回 IDENTITY");
     }
 
     private static void testLayoutsAndScroll() {
