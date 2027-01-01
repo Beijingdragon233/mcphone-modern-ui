@@ -6,10 +6,15 @@
   "compatibilityLevel": "JAVA_17",
   "client": [
     "ChatNavigationBarMixin",
+    "FolderPanelMixin",
+    "GuiUtilMixin",
     "HomeBackdropMixin",
+    "HomeBackdropV13Mixin",
     "HomeDragIconMixin",
     "HomeFolderViewMixin",
+    "HomeGridLegacyFolderMixin",
     "HomeGridMixin",
+    "HomeGridV13FolderMixin",
     "PhoneChassisMixin",
     "PhoneScreenMixin",
     "PhoneToastMixin"

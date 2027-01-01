@@ -11,10 +11,12 @@ import com.mcphone.modernui.api.theme.ModernUiThemeRegistry;
 import com.mcphone.modernui.platform.ModernUiPlatform;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.november.mcphone.api.client.app.IPhoneApp;
+import com.november.mcphone.core.client.GuiUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 
+import java.lang.reflect.Method;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +40,12 @@ public final class ModernAppIconRenderer {
     private static volatile boolean texturesInitialized;
     private static volatile boolean texturesAvailable;
     private static final Map<GlyphKind, Identifier> GLYPH_TEXTURES = new EnumMap<>(GlyphKind.class);
+    private static final ThreadLocal<Integer> BYPASS_HOST_DRAW_APP_ICON = ThreadLocal.withInitial(() -> 0);
+
+    private static volatile boolean hostDrawAppIconResolved;
+    private static volatile Method hostDrawAppIconMethod;
+    private static volatile boolean hostDrawTextureOpacityResolved;
+    private static volatile Method hostDrawTextureOpacityMethod;
 
     private ModernAppIconRenderer() {}
 
@@ -163,37 +171,142 @@ public final class ModernAppIconRenderer {
                 || ModernUiHostConfig.isOriginalIconApp(appId);
     }
 
+    /** 当前线程是否正在跳过 {@code GuiUtil.drawAppIcon} 接管，避免自适应回退时递归拦截。 */
+    public static boolean isBypassingHostDrawAppIcon() {
+        Integer depth = BYPASS_HOST_DRAW_APP_ICON.get();
+        return depth != null && depth > 0;
+    }
+
+    /** 将 ARGB 颜色的 Alpha 通道按 {@code [0, 1]} 透明度缩放（纯数学计算，无头/测试安全）。 */
+    public static int scaleAlpha(int argb, float opacity) {
+        float op = Math.max(0f, Math.min(1f, opacity));
+        if (op >= 0.999f) return argb;
+        int a = Math.round(((argb >>> 24) & 0xFF) * op);
+        return (Math.max(0, Math.min(255, a)) << 24) | (argb & 0x00FFFFFF);
+    }
+
     /**
      * 统一渲染桌面/文件夹中的 App 图标；当用户选择 {@link ModernIconStyle#VANILLA}、关闭外观接管，
      * 或在设置中为该应用单独启用「使用原本图标」时，透明回退到 App 原本的 {@link IPhoneApp#renderIcon}。
      */
     public static void renderAppIcon(IPhoneApp app, GuiGraphicsExtractor g, int x, int y, int size, float partialTick) {
+        renderAppIcon(app, g, x, y, size, partialTick, 1.0f);
+    }
+
+    /**
+     * 带透明度参数渲染桌面/文件夹/拖动/开合动画中的 App 图标（完整兼容 MCphone 1.13.0+ {@code GuiUtil.drawAppIcon}）。
+     */
+    public static void renderAppIcon(IPhoneApp app, GuiGraphicsExtractor g, int x, int y, int size,
+                                     float partialTick, float opacity) {
         if (app == null || g == null || size <= 0) return;
+        float op = Math.max(0f, Math.min(1f, opacity));
+        if (op <= 0.005f) return;
         Identifier id = app.getId();
         String appId = id == null ? null : id.toString();
         if (shouldUseOriginalIcon(appId)) {
-            app.renderIcon(g, x, y, size, partialTick);
+            invokeOriginalIcon(g, app, x, y, size, partialTick, op);
             return;
         }
 
         ModernIconStyle style = ModernUiHostConfig.getIconStyle();
         ModernAppIconSpec registered = ModernAppIconRegistry.get(appId);
         if (registered != null) {
-            renderSpec(g, registered, style, x, y, size, partialTick);
+            renderSpec(g, registered, style, x, y, size, partialTick, op);
             return;
         }
 
         GlyphKind glyph = resolveGlyph(appId);
         if (glyph != null && ensureTexturesInitialized()) {
-            renderGlyphIcon(g, glyph, style, x, y, size);
+            renderGlyphIcon(g, glyph, style, x, y, size, op);
             return;
         }
 
         // 未知第三方附属 App：绘制风格统一底板，再将原图标柔和居中内嵌
-        drawAdaptiveFallbackPlate(g, style, x, y, size);
+        drawAdaptiveFallbackPlate(g, style, x, y, size, op);
         int inset = size >= 16 ? Math.max(2, size / 7) : 1;
         int inner = Math.max(4, size - inset * 2);
-        app.renderIcon(g, x + inset, y + inset, inner, partialTick);
+        invokeOriginalIcon(g, app, x + inset, y + inset, inner, partialTick, op);
+    }
+
+    /**
+     * 以宿主原生透明度语义调用 App 原本的 {@link IPhoneApp#renderIcon}；
+     * 在不透明时直接调用零反射，半透明且宿主支持 MCphone 1.13.0+ {@code GuiUtil.drawAppIcon} 时透传透明度。
+     */
+    public static void invokeOriginalIcon(GuiGraphicsExtractor g, IPhoneApp app,
+                                          int x, int y, int size, float partialTick, float opacity) {
+        if (app == null || g == null || size <= 0) return;
+        float op = Math.max(0f, Math.min(1f, opacity));
+        if (op <= 0.005f) return;
+        if (op < 0.995f) {
+            Method drawAppIcon = resolveHostDrawAppIconMethod();
+            if (drawAppIcon != null) {
+                int depth = BYPASS_HOST_DRAW_APP_ICON.get();
+                BYPASS_HOST_DRAW_APP_ICON.set(depth + 1);
+                try {
+                    drawAppIcon.invoke(null, g, app, x, y, size, partialTick, op);
+                    return;
+                } catch (Throwable ignored) {
+                    // 反射异常时回退直接绘制，保证不中断渲染帧
+                } finally {
+                    if (depth <= 0) {
+                        BYPASS_HOST_DRAW_APP_ICON.remove();
+                    } else {
+                        BYPASS_HOST_DRAW_APP_ICON.set(depth);
+                    }
+                }
+            }
+        }
+        app.renderIcon(g, x, y, size, partialTick);
+    }
+
+    /**
+     * 兼容调用 MCphone 1.13.0+ 的 9 参 {@code GuiUtil.drawTexture(..., float opacity)}，
+     * 供桌面文件夹底板在原版图标模式下无损透传。
+     */
+    public static void invokeHostDrawTexture(GuiGraphicsExtractor g, Identifier tex,
+                                             int x, int y, int w, int h, int texW, int texH, float opacity) {
+        if (g == null || tex == null || w <= 0 || h <= 0) return;
+        Method m = resolveHostDrawTextureOpacityMethod();
+        if (m != null) {
+            try {
+                m.invoke(null, g, tex, x, y, w, h, texW, texH, opacity);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+        GuiUtil.drawTexture(g, tex, x, y, w, h, texW, texH);
+    }
+
+    private static Method resolveHostDrawAppIconMethod() {
+        if (!hostDrawAppIconResolved) {
+            Method found = null;
+            for (Method m : GuiUtil.class.getMethods()) {
+                if ("drawAppIcon".equals(m.getName()) && m.getParameterCount() == 7
+                        && m.getParameterTypes()[1] == IPhoneApp.class) {
+                    found = m;
+                    break;
+                }
+            }
+            hostDrawAppIconMethod = found;
+            hostDrawAppIconResolved = true;
+        }
+        return hostDrawAppIconMethod;
+    }
+
+    private static Method resolveHostDrawTextureOpacityMethod() {
+        if (!hostDrawTextureOpacityResolved) {
+            Method found = null;
+            for (Method m : GuiUtil.class.getMethods()) {
+                if ("drawTexture".equals(m.getName()) && m.getParameterCount() == 9
+                        && m.getParameterTypes()[8] == float.class) {
+                    found = m;
+                    break;
+                }
+            }
+            hostDrawTextureOpacityMethod = found;
+            hostDrawTextureOpacityResolved = true;
+        }
+        return hostDrawTextureOpacityMethod;
     }
 
     /**
@@ -224,9 +337,17 @@ public final class ModernAppIconRenderer {
     public static int drawStyledPlate(GuiGraphicsExtractor g, ModernIconStyle style,
                                       int x, int y, int size,
                                       int topRgb, int bottomRgb, int colorfulGlyphArgb) {
+        return drawStyledPlate(g, style, x, y, size, topRgb, bottomRgb, colorfulGlyphArgb, 1.0f);
+    }
+
+    /** 按指定统一风格与透明度绘制一枚标准圆角底板，并返回已叠加透明度的推荐高对比前景色 ARGB。 */
+    public static int drawStyledPlate(GuiGraphicsExtractor g, ModernIconStyle style,
+                                      int x, int y, int size,
+                                      int topRgb, int bottomRgb, int colorfulGlyphArgb, float opacity) {
+        float op = Math.max(0f, Math.min(1f, opacity));
         ModernIconStyle resolved = (style == null || !style.isStyled()) ? ModernIconStyle.MATERIAL_YOU : style;
-        int fg = resolveGlyphColor(resolved, topRgb, bottomRgb, colorfulGlyphArgb);
-        if (g == null || size <= 0) return fg;
+        int fg = scaleAlpha(resolveGlyphColor(resolved, topRgb, bottomRgb, colorfulGlyphArgb), op);
+        if (g == null || size <= 0 || op <= 0.005f) return fg;
 
         ModernUiTheme theme = ModernUiThemeRegistry.active();
         AeroPalette p = theme.palette();
@@ -241,33 +362,36 @@ public final class ModernAppIconRenderer {
                 int tileBg = light
                         ? AeroPalette.withAlpha(AeroPalette.mixRgb(p.glowColor(), 0xFFFFFF, 0.28f), 0xF5)
                         : AeroPalette.withAlpha(AeroPalette.mixRgb(p.glowColor(), p.backdropTop(), 0.25f), 0xF5);
-                fillRoundedSafe(g, x, y, size, size, radius, tileBg);
+                fillRoundedSafe(g, x, y, size, size, radius, scaleAlpha(tileBg, op));
                 if (size >= 14) {
-                    int rim = light ? 0x26000000 : 0x2AFFFFFF;
+                    int rim = scaleAlpha(light ? 0x26000000 : 0x2AFFFFFF, op);
                     HdSurfaceRenderer.drawRoundedOutline(g, x, y, size, size, radius, rim);
                 }
             }
             case COLORFUL_MODERN -> {
                 // 多彩现代图标：柔和投影 + 鲜明双色渐变圆角底板 + 顶部微高光
                 if (size >= 16) {
-                    HdSurfaceRenderer.drawSoftShadow(g, x, y, size, size, 2, 1, 0x3A);
+                    int shadowAlpha = Math.round(0x3A * op);
+                    if (shadowAlpha > 0) {
+                        HdSurfaceRenderer.drawSoftShadow(g, x, y, size, size, 2, 1, shadowAlpha);
+                    }
                 }
                 int baseRgb = AeroPalette.mixRgb(top, bottom, 0.45f);
-                fillRoundedSafe(g, x, y, size, size, radius, 0xFF000000 | baseRgb);
+                fillRoundedSafe(g, x, y, size, size, radius, scaleAlpha(0xFF000000 | baseRgb, op));
                 // 内部竖向柔和渐变叠层（避开四角防止溢出圆角）
                 int innerPad = Math.max(1, radius / 2);
                 if (size > innerPad * 2 + 2) {
                     g.fillGradient(
                             x + innerPad, y + 1,
                             x + size - innerPad, y + size - 1,
-                            0x88000000 | top,
-                            0x88000000 | bottom
+                            scaleAlpha(0x88000000 | top, op),
+                            scaleAlpha(0x88000000 | bottom, op)
                     );
                 }
                 if (size >= 14) {
                     int specW = Math.max(2, size - radius * 2);
-                    g.fill(x + radius, y + 1, x + radius + specW, y + 2, 0x50FFFFFF);
-                    HdSurfaceRenderer.drawRoundedOutline(g, x, y, size, size, radius, 0x28FFFFFF);
+                    g.fill(x + radius, y + 1, x + radius + specW, y + 2, scaleAlpha(0x50FFFFFF, op));
+                    HdSurfaceRenderer.drawRoundedOutline(g, x, y, size, size, radius, scaleAlpha(0x28FFFFFF, op));
                 }
             }
             case GLASS_AERO -> {
@@ -276,14 +400,14 @@ public final class ModernAppIconRenderer {
                         ? AeroPalette.mixRgb(0xF0F6FF, top, 0.18f)
                         : AeroPalette.mixRgb(0x162030, top, 0.24f);
                 int alpha = Math.max(0x78, Math.min(0xCC, Math.round(ModernUiHostConfig.getSurfaceOpacity() * 195f)));
-                fillRoundedSafe(g, x, y, size, size, radius, AeroPalette.withAlpha(glassBase, alpha));
+                fillRoundedSafe(g, x, y, size, size, radius, scaleAlpha(AeroPalette.withAlpha(glassBase, alpha), op));
                 if (size >= 12) {
                     int pad = Math.max(1, radius / 2);
                     int half = Math.max(2, size / 2);
                     g.fillGradient(x + pad, y + 1, x + size - pad, y + half,
-                            light ? 0x64FFFFFF : 0x3EFFFFFF, 0x06FFFFFF);
+                            scaleAlpha(light ? 0x64FFFFFF : 0x3EFFFFFF, op), scaleAlpha(0x06FFFFFF, op));
                     HdSurfaceRenderer.drawRoundedOutline(g, x, y, size, size, radius,
-                            light ? 0x99FFFFFF : 0x55FFFFFF);
+                            scaleAlpha(light ? 0x99FFFFFF : 0x55FFFFFF, op));
                 }
             }
             case VANILLA -> {
@@ -296,7 +420,14 @@ public final class ModernAppIconRenderer {
     /** 按指定统一风格渲染一份附属注册的 {@link ModernAppIconSpec}。 */
     public static void renderSpec(GuiGraphicsExtractor g, ModernAppIconSpec spec, ModernIconStyle style,
                                   int x, int y, int size, float partialTick) {
-        if (g == null || spec == null || size <= 0) return;
+        renderSpec(g, spec, style, x, y, size, partialTick, 1.0f);
+    }
+
+    /** 按指定统一风格与透明度渲染一份附属注册的 {@link ModernAppIconSpec}。 */
+    public static void renderSpec(GuiGraphicsExtractor g, ModernAppIconSpec spec, ModernIconStyle style,
+                                  int x, int y, int size, float partialTick, float opacity) {
+        float op = Math.max(0f, Math.min(1f, opacity));
+        if (g == null || spec == null || size <= 0 || op <= 0.005f) return;
         ModernIconStyle resolved = (style == null || !style.isStyled()) ? ModernIconStyle.MATERIAL_YOU : style;
 
         if (spec.styleRenderer() != null) {
@@ -310,12 +441,12 @@ public final class ModernAppIconRenderer {
                     x, y, 0f, 0f, size, size,
                     styleTex.texWidth(), styleTex.texHeight(),
                     styleTex.texWidth(), styleTex.texHeight(),
-                    0xFFFFFFFF);
+                    scaleAlpha(0xFFFFFFFF, op));
             return;
         }
 
         int glyphFg = drawStyledPlate(g, resolved, x, y, size,
-                spec.topRgb(), spec.bottomRgb(), spec.colorfulGlyphArgb());
+                spec.topRgb(), spec.bottomRgb(), spec.colorfulGlyphArgb(), op);
 
         if (spec.glyphDrawer() != null) {
             spec.glyphDrawer().draw(g, x, y, size, glyphFg, resolved);
@@ -344,12 +475,19 @@ public final class ModernAppIconRenderer {
     /** 供预览卡片或组件实验室按指定符号和风格直接绘制单个高清图标。 */
     public static void renderGlyphIcon(GuiGraphicsExtractor g, GlyphKind glyph, ModernIconStyle style,
                                        int x, int y, int size) {
-        if (g == null || glyph == null || size <= 0) return;
+        renderGlyphIcon(g, glyph, style, x, y, size, 1.0f);
+    }
+
+    /** 按指定符号、风格与透明度绘制单个高清图标。 */
+    public static void renderGlyphIcon(GuiGraphicsExtractor g, GlyphKind glyph, ModernIconStyle style,
+                                       int x, int y, int size, float opacity) {
+        float op = Math.max(0f, Math.min(1f, opacity));
+        if (g == null || glyph == null || size <= 0 || op <= 0.005f) return;
         if (style == ModernIconStyle.VANILLA) {
-            blitGlyph(g, glyph, x, y, size, ModernUiThemeRegistry.active().palette().accentColor());
+            blitGlyph(g, glyph, x, y, size, scaleAlpha(ModernUiThemeRegistry.active().palette().accentColor(), op));
             return;
         }
-        int glyphFg = drawStyledPlate(g, style, x, y, size, glyph.topRgb, glyph.bottomRgb, glyph.colorfulGlyphArgb);
+        int glyphFg = drawStyledPlate(g, style, x, y, size, glyph.topRgb, glyph.bottomRgb, glyph.colorfulGlyphArgb, op);
         blitGlyph(g, glyph, x, y, size, glyphFg);
     }
 
@@ -380,7 +518,9 @@ public final class ModernAppIconRenderer {
         return true;
     }
 
-    private static void drawAdaptiveFallbackPlate(GuiGraphicsExtractor g, ModernIconStyle style, int x, int y, int size) {
+    private static void drawAdaptiveFallbackPlate(GuiGraphicsExtractor g, ModernIconStyle style,
+                                                  int x, int y, int size, float opacity) {
+        float op = Math.max(0f, Math.min(1f, opacity));
         ModernUiTheme theme = ModernUiThemeRegistry.active();
         AeroPalette p = theme.palette();
         boolean light = p.isLightTheme();
@@ -390,9 +530,10 @@ public final class ModernAppIconRenderer {
             case GLASS_AERO -> AeroPalette.withAlpha(light ? 0xF0F5FF : 0x1A2232, 0x9E);
             default -> AeroPalette.withAlpha(light ? 0xF4F7FC : 0x222836, 0xE6);
         };
-        fillRoundedSafe(g, x, y, size, size, radius, bg);
+        fillRoundedSafe(g, x, y, size, size, radius, scaleAlpha(bg, op));
         if (size >= 14) {
-            HdSurfaceRenderer.drawRoundedOutline(g, x, y, size, size, radius, light ? 0x28000000 : 0x38FFFFFF);
+            HdSurfaceRenderer.drawRoundedOutline(g, x, y, size, size, radius,
+                    scaleAlpha(light ? 0x28000000 : 0x38FFFFFF, op));
         }
     }
 

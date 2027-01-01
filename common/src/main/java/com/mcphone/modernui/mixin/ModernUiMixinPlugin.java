@@ -13,13 +13,16 @@ import java.util.Set;
 public final class ModernUiMixinPlugin implements IMixinConfigPlugin {
 
     private static final String HOME_DRAG_ICON_RESOURCE = "com/november/mcphone/core/client/HomeDragIcon.class";
+    private static final String FOLDER_PANEL_RESOURCE = "com/november/mcphone/core/client/home/FolderPanel.class";
 
     private boolean hasHomeDragIcon;
+    private boolean hasFolderPanel;
 
     @Override
     public void onLoad(String mixinPackage) {
         ClassLoader loader = ModernUiMixinPlugin.class.getClassLoader();
         this.hasHomeDragIcon = loader != null && loader.getResource(HOME_DRAG_ICON_RESOURCE) != null;
+        this.hasFolderPanel = loader != null && loader.getResource(FOLDER_PANEL_RESOURCE) != null;
     }
 
     @Override
@@ -29,11 +32,7 @@ public final class ModernUiMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName != null && mixinClassName.endsWith(".HomeDragIconMixin")) {
-            // MCphone 1.13.0 移除了 HomeDragIcon，旧版宿主仍保留该类
-            return this.hasHomeDragIcon;
-        }
-        return true;
+        return ModernUiMixinPolicy.shouldApply(mixinClassName, this.hasHomeDragIcon, this.hasFolderPanel);
     }
 
     @Override

@@ -299,6 +299,13 @@ public final class AeroHostChromeRenderer {
 
     /** 绘制现代莫奈毛玻璃桌面文件夹面板（替换原版固定米色贴图）。 */
     public static void drawModernFolderPanel(GuiGraphicsExtractor g, HomeLayout.FolderGrid grid) {
+        drawModernFolderPanel(g, grid, 1.0f);
+    }
+
+    /** 带动画透明度绘制现代莫奈毛玻璃桌面文件夹面板（适配 MCphone 1.13.0+ 文件夹开合过渡）。 */
+    public static void drawModernFolderPanel(GuiGraphicsExtractor g, HomeLayout.FolderGrid grid, float animOpacity) {
+        float op = Math.max(0f, Math.min(1f, animOpacity));
+        if (op <= 0.005f) return;
         int x = grid.panelLeft();
         int y = grid.panelTop();
         int w = grid.panelWidth();
@@ -309,11 +316,14 @@ public final class AeroHostChromeRenderer {
         int radius = m3 ? Math.max(HomeLayout.FolderGrid.PANEL_RADIUS, theme.cornerRadius() + 4) : 6;
 
         if (theme.dropShadow()) {
-            HdSurfaceRenderer.drawSoftShadow(g, x, y, w, h, radius, 3, p.isLightTheme() ? 0x26 : 0x4C);
+            int shadowAlpha = Math.round((p.isLightTheme() ? 0x26 : 0x4C) * op);
+            if (shadowAlpha > 0) {
+                HdSurfaceRenderer.drawSoftShadow(g, x, y, w, h, radius, 3, shadowAlpha);
+            }
         }
 
         float opacity = com.mcphone.modernui.api.config.ModernUiHostConfig.getSurfaceOpacity();
-        int fillAlpha = Math.max(0x74, Math.min(0xDC, Math.round(opacity * 0xD2)));
+        int fillAlpha = Math.round(Math.max(0x74, Math.min(0xDC, Math.round(opacity * 0xD2))) * op);
         int baseColor = m3
                 ? (p.isLightTheme()
                         ? AeroPalette.mixRgb(0xF0F4FB, p.accentColor(), 0.08f)
@@ -325,7 +335,7 @@ public final class AeroHostChromeRenderer {
             g.fill(x, y, x + w, y + h, panelArgb);
         }
         // 顶部柔和莫奈高光边
-        int rimColor = AeroPalette.withAlpha(m3 ? p.accentColor() : p.borderInner(), m3 ? 0x62 : 0x99);
+        int rimColor = AeroPalette.withAlpha(m3 ? p.accentColor() : p.borderInner(), Math.round((m3 ? 0x62 : 0x99) * op));
         HdSurfaceRenderer.drawRoundedOutline(g, x, y, w, h, radius, rimColor);
     }
 

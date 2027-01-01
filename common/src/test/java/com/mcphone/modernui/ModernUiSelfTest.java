@@ -54,6 +54,7 @@ import com.mcphone.modernui.api.widget.AeroTabScaffold;
 import com.mcphone.modernui.api.widget.ModernWidget;
 import com.mcphone.modernui.client.host.PhoneMotionController;
 import com.mcphone.modernui.client.host.QuickControlCenter;
+import com.mcphone.modernui.mixin.ModernUiMixinPolicy;
 import com.november.mcphone.api.client.ui.PhoneViewport;
 
 import java.nio.file.Files;
@@ -278,6 +279,46 @@ public final class ModernUiSelfTest {
                 "全局原版样式下所有应用均应使用原本图标");
         ModernUiHostConfig.setIconStyle(ModernIconStyle.MATERIAL_YOU);
         ModernUiHostConfig.clearOriginalIconApps();
+
+        // 校验 MCphone 1.13.0+ 半透明图标 Alpha 缩放与 Mixin 条件启用矩阵
+        assertTrue(ModernAppIconRenderer.scaleAlpha(0xFF336699, 1.0f) == 0xFF336699,
+                "opacity=1 时 ARGB 应保持不变");
+        assertTrue(ModernAppIconRenderer.scaleAlpha(0xFF336699, 0.0f) == 0x00336699,
+                "opacity=0 时 Alpha 应归零且保留 RGB");
+        int halfAlpha = (ModernAppIconRenderer.scaleAlpha(0x80336699, 0.5f) >>> 24) & 0xFF;
+        assertTrue(halfAlpha == 0x40, "0x80 * 0.5 应等于 0x40，实际 " + halfAlpha);
+        assertTrue(ModernAppIconRenderer.scaleAlpha(0xFF112233, 1.8f) == 0xFF112233,
+                "超过 1 的透明度应钳位到 1");
+        assertTrue(!ModernAppIconRenderer.isBypassingHostDrawAppIcon(),
+                "默认情况下不应处于绕过 GuiUtil.drawAppIcon 状态");
+
+        // MCphone 1.12.x（存在 HomeDragIcon，不存在 FolderPanel）
+        assertTrue(ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.HomeDragIconMixin", true, false),
+                "1.12.x 应启用 HomeDragIconMixin");
+        assertTrue(ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.HomeGridLegacyFolderMixin", true, false),
+                "1.12.x 应启用 HomeGridLegacyFolderMixin");
+        assertTrue(!ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.FolderPanelMixin", true, false),
+                "1.12.x 应跳过 FolderPanelMixin");
+        assertTrue(!ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.HomeBackdropV13Mixin", true, false),
+                "1.12.x 应跳过 HomeBackdropV13Mixin");
+        assertTrue(!ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.HomeGridV13FolderMixin", true, false),
+                "1.12.x 应跳过 HomeGridV13FolderMixin");
+        assertTrue(ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.GuiUtilMixin", true, false),
+                "GuiUtilMixin 应允许加载并通过 require=0 安全兜底");
+
+        // MCphone 1.13.0+（移除 HomeDragIcon，新增 FolderPanel）
+        assertTrue(!ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.HomeDragIconMixin", false, true),
+                "1.13.0+ 应跳过 HomeDragIconMixin");
+        assertTrue(!ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.HomeGridLegacyFolderMixin", false, true),
+                "1.13.0+ 应跳过 HomeGridLegacyFolderMixin 避免 6 参 @Shadow 失配");
+        assertTrue(ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.FolderPanelMixin", false, true),
+                "1.13.0+ 应启用 FolderPanelMixin");
+        assertTrue(ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.HomeBackdropV13Mixin", false, true),
+                "1.13.0+ 应启用 HomeBackdropV13Mixin");
+        assertTrue(ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.HomeGridV13FolderMixin", false, true),
+                "1.13.0+ 应启用 HomeGridV13FolderMixin");
+        assertTrue(ModernUiMixinPolicy.shouldApply("com.mcphone.modernui.mixin.HomeGridMixin", false, true),
+                "1.13.0+ 应启用 HomeGridMixin");
 
         // 校验面向下游附属的公开三风格图标注册表与配色解析 API
         ModernAppIconSpec addonSpec = ModernAppIconSpec.ofIcon(ModernUiIcon.STAR, 0xFF8A4C, 0xE63946);
